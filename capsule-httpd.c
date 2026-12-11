@@ -25,6 +25,16 @@ static void putsfd(s64 fd,const char*s){sendall(fd,s,slen(s));}
 static void num(s64 fd,u64 n){char b[24];int i=0;do{b[i++]='0'+n%10;n/=10;}while(n&&i<23);while(i)sendall(fd,&b[--i],1);}
 static const char root[]="/data/capsule/www";
 static const char *mime(const char*p){const char*e=p;while(*p){if(*p=='.')e=p+1;p++;}if(eq(e,"html")||eq(e,"htm"))return "text/html; charset=utf-8";if(eq(e,"css"))return "text/css; charset=utf-8";if(eq(e,"js"))return "application/javascript";if(eq(e,"json"))return "application/json";if(eq(e,"svg"))return "image/svg+xml";if(eq(e,"png"))return "image/png";if(eq(e,"jpg")||eq(e,"jpeg"))return "image/jpeg";if(eq(e,"gif"))return "image/gif";if(eq(e,"ico"))return "image/x-icon";if(eq(e,"txt"))return "text/plain; charset=utf-8";if(eq(e,"pdf"))return "application/pdf";if(eq(e,"wasm"))return "application/wasm";return "application/octet-stream";}
+/* Таймауты на принятый сокет: иначе одно молчащее соединение (браузер любит
+   открывать сокеты заранее) блокирует однопоточный сервер навсегда. */
+static void sock_timeout(s64 c,s64 rsec,s64 ssec){
+ s64 tv[2];
+ tv[0]=rsec;tv[1]=0;
+ sc6(208,c,1,20,(s64)tv,16,0); /* SO_RCVTIMEO */
+ tv[0]=ssec;tv[1]=0;
+ sc6(208,c,1,21,(s64)tv,16,0); /* SO_SNDTIMEO */
+}
+
 static void response(s64 c,int code,const char*reason,const char*body){u64 n=slen(body);putsfd(c,"HTTP/1.1 ");num(c,code);putsfd(c," ");putsfd(c,reason);putsfd(c,"\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ");num(c,n);putsfd(c,"\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n");sendall(c,body,n);}
 
 /* ---------------------------------------------------------------- JSON --- */
@@ -509,6 +519,7 @@ static void fs_put(s64 c,const char *rel,const char *pre,s64 prelen,s64 total,in
   if(sc3(64,fd,(s64)pre,prelen)!=prelen)bad=1;
   else written=prelen;
  }
+ sock_timeout(c,10,10); /* на тело запроса даём больше времени */
  char chunk[8192];
  while(!bad&&written<total){
   s64 want=total-written>(s64)sizeof(chunk)?(s64)sizeof(chunk):total-written;
@@ -687,6 +698,7 @@ static int main(void){
  for(;;){
   s64 c=sc3(202,s,0,0);
   if(c<0)continue;
+  sock_timeout(c,1,10); /* быстрый отбой молчащим сокетам */
   handle(c);
   sc1(57,c);
  }
