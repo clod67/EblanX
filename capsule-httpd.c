@@ -55,7 +55,10 @@ static char jbuf[JBUF];
 static int jl;
 static void jput(const char *s){while(*s&&jl<JBUF-1)jbuf[jl++]=*s++;}
 static void jchr(char ch){if(jl<JBUF-1)jbuf[jl++]=ch;}
-static void jq(const char *s){jchr('"');while(*s){unsigned char ch=(unsigned char)*s++;if(ch=='"'||ch=='\\'){jchr('\\');jchr((char)ch);}else if(ch<32||ch>126)jchr('?');else jchr((char)ch);}jchr('"');}
+static void jqe(const char *s){while(*s){unsigned char ch=(unsigned char)*s++;if(ch=='"'||ch=='\\'){jchr('\\');jchr((char)ch);}else if(ch<32||ch>126)jchr('?');else jchr((char)ch);}}
+static void jq(const char *s){jchr('"');jqe(s);jchr('"');}
+/* То же, но UTF-8 проходит как есть: для своих сообщений, чтобы русский текст не превращался в "???" */
+static void jqu(const char *s){jchr('"');while(*s){unsigned char ch=(unsigned char)*s++;if(ch=='"'||ch=='\\'){jchr('\\');jchr((char)ch);}else if(ch<32)jchr('?');else jchr((char)ch);}jchr('"');}
 static void ju(u64 v){char b[24];int i=0;if(!v){jchr('0');return;}while(v){b[i++]=(char)('0'+v%10);v/=10;}while(i)jchr(b[--i]);}
 static void js64(s64 v){if(v<0){jchr('-');ju((u64)(-v));}else ju((u64)v);}
 static void jperm(u64 p){ju(p/10);jchr('.');jchr((char)('0'+p%10));}
@@ -355,6 +358,7 @@ static void joinpath(char *out,const char *rel){
  if(k>0&&out[k-1]=='/'&&rel[0]=='/')rel++; /* не плодим // */
  int j=0;
  while(rel[j]&&k<1100){out[k++]=rel[j++];}
+ while(k>1&&out[k-1]=='/')k--; /* хвостовой слеш ядру не нужен */
  out[k]=0;
 }
 static const char *name_of(const char *rel){
@@ -433,7 +437,7 @@ static void send_json_body(s64 c,int code,const char*reason,u64 n,int head){
  if(!head)sendall(c,jbuf,n);
 }
 static void jerr(s64 c,int code,const char*reason,const char*msg,int head){
- jl=0;jput("{\"error\":");jq(msg);jput("}");jbuf[jl]=0;
+ jl=0;jput("{\"error\":");jqu(msg);jput("}");jbuf[jl]=0;
  send_json_body(c,code,reason,(u64)jl,head);
 }
 static void jok(s64 c,int head){
@@ -444,7 +448,19 @@ static void jok(s64 c,int head){
 static void fs_list(s64 c,const char *rel,int head){
  joinpath(fullbuf,rel);
  s64 fd=sc6(56,(s64)-100,(s64)fullbuf,0x10000|0x20000,0,0,0); /* O_DIRECTORY|O_NOFOLLOW */
- if(fd<0){jerr(c,404,"Not Found","нет такой папки",head);return;}
+ int e1=0,e2=0;
+ if(fd<0){
+  e1=(int)fd;
+  fd=sc6(56,(s64)-100,(s64)fullbuf,0x10000,0,0,0); /* без O_NOFOLLOW: корень не симлинк */
+  if(fd<0)e2=(int)fd;
+ }
+ if(fd<0){
+  jl=0;jput("{\"error\":\"");jput("not a directory: errno ");
+  js64(e1);jput("/");js64(e2);jput(", path ");
+  jqe(fullbuf);jput("\"}");jbuf[jl]=0;
+  send_json_body(c,404,"Not Found",(u64)jl,head);
+  return;
+ }
  jl=0;
  jput("{\"path\":");jq(rel);jput(",\"entries\":[");
  char db[4096];
@@ -506,7 +522,12 @@ static void fs_list(s64 c,const char *rel,int head){
 static void fs_get(s64 c,const char *rel,int head){
  joinpath(fullbuf,rel);
  s64 fd=sc6(56,(s64)-100,(s64)fullbuf,0x20000,0,0,0); /* O_RDONLY|O_NOFOLLOW */
- if(fd<0){jerr(c,404,"Not Found","файл не найден",head);return;}
+ if(fd<0){fd=sc6(56,(s64)-100,(s64)fullbuf,0,0,0,0);}
+ if(fd<0){
+  jl=0;jput("{\"error\":\"");jput("open failed: errno ");js64(fd);jput(", path ");jqe(fullbuf);jput("\"}");jbuf[jl]=0;
+  send_json_body(c,404,"Not Found",(u64)jl,head);
+  return;
+ }
  s64 size=sc3(62,fd,0,2);
  if(size<0||size>64L*1024L*1024L){sc1(57,fd);jerr(c,413,"Payload Too Large","слишком большой файл",head);return;}
  sc3(62,fd,0,0); /* обратно в начало после замера размера */
