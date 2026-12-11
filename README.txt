@@ -31,20 +31,24 @@ capsule-httpd.b64 и раскодирует его (base64 -d / busybox base64 /
 raw.githubusercontent.com), DECODER (чем раскодировать бинарь: auto/base64/toybox/
 busybox/python/openssl/uudecode). Пример: REF=dev DEST=/data/test sh install.sh
 
-Бинарь качается как base64: у большинства устройств нет ни curl-зависимостей, ни
-libc, а base64 есть почти всегда, только в разных видах. Поэтому install.sh
-пробует по очереди base64 -d, toybox base64 -d (Android), busybox base64 -d,
-python, openssl, uudecode — и берёт первый вариант, где на выходе правда ELF,
-а не HTML-страница ошибки.
+Бинарь качается как base64, и на устройстве его надо раскодировать. Готовых
+декодеров в прошивках почти нет, поэтому install.sh перебирает:
+base64 -d -> toybox base64 -d (Android) -> busybox base64 -d -> awk (свой декодер
+прямо в скрипте) -> python -> openssl -> uudecode. Берётся первый вариант, после
+которого sha256 совпал с capsule-httpd.sha256 (а до сверки — хотя бы магия ELF).
 
-Если раскодировать не удалось, скрипт печатает диагностику (uname, PATH, какие
-инструменты есть, первые байты скачанного файла). Отдельно её можно посмотреть так:
+Скачивание тоже с подстраховкой: если загрузчик отдал верную длину, но битое тело
+(бывает у урезанного wget), пробуется следующий — busybox wget, toybox wget.
+
+Если раскодировать не удалось, скрипт печатает диагностику: uname, PATH, какие
+инструменты есть, список апплетов busybox, первые байты скачанного файла и трассу
+попыток (base64:нет toybox:нет busybox:не вышло awk:ok ...). Отдельно:
 
   wget -qO- https://raw.githubusercontent.com/clod67/EblanX/main/install.sh | PROBE=1 sh
 
 и, если нужный декодер известен, форсировать его:
 
-  wget -qO- .../install.sh | DECODER=toybox sh
+  wget -qO- .../install.sh | DECODER=awk sh
 
 HTTP
 ----
