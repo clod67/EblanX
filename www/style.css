@@ -1,0 +1,151 @@
+:root {
+  --bg: #0e1117;
+  --card: #161c26;
+  --line: #24303d;
+  --fg: #e6f0ea;
+  --dim: #7f8f9b;
+  --ok: #5ef08a;
+  --warn: #ffcc66;
+  --bad: #ff6b6b;
+  --accent: #48d1a0;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0 0 40px;
+  background: radial-gradient(1200px 600px at 50% -200px, #16241f 0%, var(--bg) 60%);
+  color: var(--fg);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+}
+
+.bar {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 22px 20px 10px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.bar h1 { font-size: 20px; margin: 0; letter-spacing: .04em; color: var(--ok); }
+.host { color: var(--dim); font-size: 13px; }
+.host .sep { margin: 0 6px; }
+.live { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); box-shadow: 0 0 0 0 #0008; }
+.dot.on { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+.dot.off { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+
+.banner {
+  max-width: 1060px;
+  margin: 0 auto 12px;
+  padding: 10px 14px;
+  border: 1px solid #6b3b3b;
+  background: #2a1a1a;
+  color: #ffb3b3;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.grid {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+.card {
+  background: linear-gradient(180deg, #18202b, var(--card));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+.wide { grid-column: span 2; }
+@media (max-width: 700px) { .wide { grid-column: auto; } }
+
+.card h2 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-weight: 600;
+}
+.top { display: flex; align-items: center; gap: 12px; }
+.top h2 { margin: 0; }
+.top .big { margin-left: auto; }
+
+.big { font-size: 32px; font-weight: 650; color: var(--ok); font-variant-numeric: tabular-nums; }
+.big.sm { font-size: 24px; }
+.sub { color: var(--dim); font-size: 12.5px; margin-top: 6px; }
+.muted { color: var(--dim); }
+
+.spark { width: 100%; height: 60px; display: block; margin: 10px 0 4px; }
+
+.meter {
+  height: 10px;
+  border-radius: 6px;
+  background: #0d1219;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--accent), var(--ok));
+  transition: width .35s ease;
+}
+.meter span.warn { background: linear-gradient(90deg, #c9a227, var(--warn)); }
+.meter span.bad { background: linear-gradient(90deg, #a33, var(--bad)); }
+
+.cores { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.core {
+  flex: 1 1 90px;
+  min-width: 90px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 8px;
+  background: #0f151d;
+}
+.core i { display: block; font-style: normal; font-size: 11px; color: var(--dim); }
+.core b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.core .meter { margin-top: 5px; height: 6px; }
+
+.loads { display: flex; gap: 18px; }
+.loads div { display: flex; flex-direction: column; }
+.loads b { font-size: 24px; font-variant-numeric: tabular-nums; color: var(--fg); }
+.loads i { font-style: normal; font-size: 11px; color: var(--dim); }
+
+table.net { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.net th {
+  text-align: left;
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+table.net td { padding: 7px 0; border-bottom: 1px solid #1b232e; }
+table.net tr:last-child td { border-bottom: 0; }
+table.net td:first-child { color: var(--accent); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+table.net td:not(:first-child) { text-align: right; }
+
+.foot {
+  max-width: 1060px;
+  margin: 16px auto 0;
+  padding: 0 20px;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  color: var(--dim);
+  font-size: 12px;
+}
+.foot b { color: var(--fg); font-variant-numeric: tabular-nums; }
+code { color: #a8f0c8; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .95em; }

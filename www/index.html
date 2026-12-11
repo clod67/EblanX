@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Капсула — статистика</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Капсула</h1>
+  <div class="host"><span id="node">—</span><span class="sep">·</span><span id="kernel">—</span></div>
+  <div class="live"><span id="dot" class="dot off"></span><span id="state">подключение…</span></div>
+</header>
+
+<div id="banner" class="banner" hidden>Нет ответа от <code>/api/stats</code> — данные заморожены.</div>
+
+<main class="grid">
+  <section class="card wide">
+    <div class="top"><h2>CPU</h2><div class="big" id="cpu-val">—</div></div>
+    <canvas id="cpu-spark" class="spark" width="600" height="60"></canvas>
+    <div id="cpu-cores" class="cores"></div>
+  </section>
+
+  <section class="card wide">
+    <div class="top"><h2>Память</h2><div class="big" id="mem-val">—</div></div>
+    <div class="meter"><span id="mem-bar"></span></div>
+    <canvas id="mem-spark" class="spark" width="600" height="60"></canvas>
+    <div class="sub" id="mem-sub">—</div>
+  </section>
+
+  <section class="card">
+    <h2>Температура</h2>
+    <div class="big" id="temp">—</div>
+    <div class="sub" id="temp-sub">/sys/class/thermal</div>
+  </section>
+
+  <section class="card">
+    <h2>Load average</h2>
+    <div class="loads">
+      <div><b id="l1">—</b><i>1 мин</i></div>
+      <div><b id="l5">—</b><i>5 мин</i></div>
+      <div><b id="l15">—</b><i>15 мин</i></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Аптайм</h2>
+    <div class="big sm" id="uptime">—</div>
+    <div class="sub" id="swap">—</div>
+  </section>
+
+  <section class="card wide">
+    <h2>Сеть</h2>
+    <table class="net">
+      <thead><tr><th>интерфейс</th><th>получено</th><th>отдано</th><th>скорость</th></tr></thead>
+      <tbody id="net-rows"><tr><td colspan="4" class="muted">нет данных</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>обновлено <b id="stamp">—</b></span>
+  <span>интервал <b id="interval">2 с</b></span>
+  <span>источник <code>/api/stats</code></span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

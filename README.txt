@@ -1,0 +1,100 @@
+CAPSULE WEB STACK
+=================
+Цель: VK Capsule, Linux AArch64. Сервер статики + живая статистика, freestanding
+(без libc, без динамического линкера).
+
+Что внутри
+----------
+capsule-httpd     готовый бинарь AArch64, получается ./build.sh
+capsule-httpd.b64 тот же бинарь в base64 — лежит в git, его качает установщик
+capsule-httpd.c   исходник: статика + /api/stats
+www/              дашборд: index.html + style.css + app.js (без CDN, работает офлайн)
+install.sh        установка на капсулу одной строкой (качает всё с GitHub)
+build.sh          кросс-сборка (aarch64-linux-gnu-gcc или zig cc)
+deploy.sh         заливка на капсулу через ADB + перезапуск
+start.sh          запуск сервера (nohup, pid, log)
+stop.sh           остановка
+status.sh         запущен/нет
+php/              заметки про PHP+SQLite (не поддерживается, см. php/README.txt)
+
+Установка одной строкой (на капсуле)
+------------------------------------
+  wget -qO- https://raw.githubusercontent.com/clod67/EblanX/main/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/clod67/EblanX/main/install.sh | sh
+
+Что делает: находит загрузчик (curl -> wget -> busybox wget), тянет
+capsule-httpd.b64 и раскодирует его (base64 -d / busybox base64 / openssl),
+проверяет, что получился ELF, кладёт бинарь, скрипты и www/ в DEST, перезапускает
+сервер и печатает адрес дашборда. Повторный запуск = обновление.
+
+Переменные: DEST (по умолчанию /data/capsule), REPO, REF, BASE (свой URL вместо
+raw.githubusercontent.com). Пример: REF=dev DEST=/data/test sh install.sh
+
+HTTP
+----
+  GET/HEAD, порт 8080, корень /data/capsule/www
+  GET /api/stats — JSON со статистикой (см. ниже), Content-Type: application/json
+  index.html подставляется для / и для путей с / на конце
+  отклоняются: обход путей (..), обратные слеши, %-encoded пути, управляющие байты
+  лимит файла 64 МиБ, MIME для html/css/js/json/svg/png/jpg/gif/ico/txt/pdf/wasm
+
+GET /api/stats
+--------------
+Источники только /proc и /sys, ничего не пишется на диск:
+
+  ts        unix-время снимка
+  uptime    секунды с загрузки                /proc/uptime
+  load      [1, 5, 15]                        /proc/loadavg
+  host      {node, kernel}                    uname()
+  cpu       {cores, usage, per[]}             /proc/stat
+            usage/per — проценты с одним знаком, дельта между двумя запросами
+            (первый запрос после старта считает от загрузки)
+  mem       {total, free, available, used, usage}   /proc/meminfo (байты, usage %)
+  swap      {total, free}                     /proc/meminfo
+  temp      градусы Цельсия или -1            /sys/class/thermal/thermal_zone0/temp
+  net       [{name, rx, tx}]                  /proc/net/dev (байты, по интерфейсам)
+
+Ответ отдаётся с Cache-Control: no-store и Connection: close.
+Запросы обрабатываются последовательно в одном потоке: под дашборд с опросом раз
+в 2 секунды хватает с запасом.
+
+Сборка
+------
+  ./build.sh          # нужен aarch64-linux-gnu-gcc либо zig (zig cc, работает и на Windows)
+Бинарь freestanding: -nostdlib -static, точка входа _start, всё через svc 0.
+Ни libgcc, ни libc не требуются — на устройстве ничего доустанавливать не надо.
+
+Установка и запуск (с ПК через adb)
+-----------------------------------
+  ./deploy.sh                 # adb push бинаря, www/ и скриптов + start
+или вручную:
+  adb shell mkdir -p /data/capsule/www
+  adb push capsule-httpd /data/capsule/capsule-httpd
+  adb push start.sh stop.sh status.sh /data/capsule/
+  adb push www/. /data/capsule/www/
+  adb shell chmod 755 /data/capsule/capsule-httpd /data/capsule/*.sh
+  adb shell /data/capsule/start.sh
+
+Открывать с другого устройства в той же сети:
+  http://CAPSULE_IP:8080
+
+Управление
+----------
+  /data/capsule/status.sh
+  /data/capsule/stop.sh
+  /data/capsule/start.sh
+  cat /data/capsule/capsule-httpd.log
+
+start.sh/stop.sh/status.sh находят свой каталог сами (dirname $0), поэтому
+работают из любой папки — как после install.sh с DEST, так и из /data/capsule.
+
+Про GitHub
+----------
+В репозитории clod67/EblanX лежит всё, кроме самого бинаря: он там как
+capsule-httpd.b64 (base64), потому что install.sh качает только текст.
+После ./build.sh файл capsule-httpd.b64 обновляется автоматически.
+
+Ограничения
+-----------
+Сервер статический: PHP не исполняется (см. php/README.txt), CGI нет, TLS нет —
+только HTTP в локальной сети. Не выставляй 8080 в интернет как есть.
