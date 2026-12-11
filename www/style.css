@@ -209,6 +209,7 @@ td.name { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; curso
 td.name.dir { color: var(--accent); cursor: pointer; }
 td.name.dir:hover { text-decoration: underline; }
 td.size { color: var(--dim); text-align: right; white-space: nowrap; width: 90px; }
+td.perm { color: var(--dim); font-family: ui-monospace, monospace; font-size: 12px; width: 70px; }
 td.acts { text-align: right; white-space: nowrap; width: 220px; }
 td.acts .act { padding: 4px 9px; margin-left: 5px; font-size: 12px; }
 

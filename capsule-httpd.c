@@ -292,7 +292,7 @@ static void stats_response(s64 c,int head){
 }
 
 /* ------------------------------------------------------- файловый API --- */
-#define FS_ROOT "/data/capsule"
+#define FS_ROOT "/"
 #define TOKEN_PATH "/data/capsule/auth.token"
 #define HDR_MAX 8192
 #define BODY_MAX (32L*1024L*1024L)
@@ -352,6 +352,7 @@ static int path_ok(const char *p){
 static void joinpath(char *out,const char *rel){
  int k=0;const char *r=FS_ROOT;
  while(r[k]&&k<900){out[k]=r[k];k++;}
+ if(k>0&&out[k-1]=='/'&&rel[0]=='/')rel++; /* не плодим // */
  int j=0;
  while(rel[j]&&k<1100){out[k++]=rel[j++];}
  out[k]=0;
@@ -481,6 +482,14 @@ static void fs_list(s64 c,const char *rel,int head){
    jput("{\"name\":");jq(nm);
    jput(",\"dir\":");
    jput(isdir?"true":"false");
+   jput(",\"mode\":\"");
+   {
+    u64 pm=mode&07777;char ob[12];int oi=0;
+    if(!pm)ob[oi++]='0';
+    while(pm&&oi<11){ob[oi++]=(char)('0'+(pm&7));pm>>=3;}
+    while(oi)jchr(ob[--oi]);
+   }
+   jchr('"');
    jput(",\"size\":");ju(isdir?0:sz);
    jchr('}');
   }
@@ -561,6 +570,13 @@ static void fs_mkdir(s64 c,const char *rel,int head){
  joinpath(fullbuf,rel);
  if(sc6(34,(s64)-100,(s64)fullbuf,0755,0,0,0)>=0){jok(c,head);return;}
  jerr(c,500,"Internal Server Error","не создалось: уже существует?",head);
+}
+
+/* Права: fchmodat(AT_FDCWD, path, mode, 0) = aarch64 syscall 53. */
+static void fs_chmod(s64 c,const char *rel,u64 mode,int head){
+ joinpath(fullbuf,rel);
+ if(sc6(53,(s64)-100,(s64)fullbuf,(s64)mode,0,0,0)>=0){jok(c,head);return;}
+ jerr(c,500,"Internal Server Error","права не поменялись",head);
 }
 
 /* ------------------------------------------------------------- роутер --- */
@@ -656,6 +672,22 @@ static void handle(s64 c){
    if(param(q,"path",rel,sizeof(rel))<0){jerr(c,400,"Bad Request","нужен path",head);return;}
    if(!path_ok(rel)){jerr(c,400,"Bad Request","плохой путь",head);return;}
    fs_mkdir(c,rel,head);
+   return;
+  }
+  if(eq(path,"/api/chmod")){
+   char mb[16];
+   if(param(q,"path",rel,sizeof(rel))<0){jerr(c,400,"Bad Request","нужен path",head);return;}
+   if(!path_ok(rel)){jerr(c,400,"Bad Request","плохой путь",head);return;}
+   if(param(q,"mode",mb,sizeof(mb))<0){jerr(c,400,"Bad Request","нужен mode, например 755",head);return;}
+   u64 mode=0;
+   int mi=0;
+   for(;mb[mi];mi++){
+    if(mb[mi]<'0'||mb[mi]>'7'){jerr(c,400,"Bad Request","mode — восьмеричное, например 755",head);return;}
+    mode=mode*8+(u64)(mb[mi]-'0');
+    if(mi>5){jerr(c,400,"Bad Request","mode слишком длинный",head);return;}
+   }
+   if(mi==0||mode>07777){jerr(c,400,"Bad Request","mode от 0 до 7777",head);return;}
+   fs_chmod(c,rel,mode,head);
    return;
   }
   jerr(c,404,"Not Found","нет такого api",head);

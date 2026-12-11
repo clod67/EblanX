@@ -16,6 +16,12 @@
     return (n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)) + ' ' + units[i];
   }
 
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   function join(dir, name) {
     if (dir === '/') return '/' + name;
     return dir.replace(/\/$/, '') + '/' + name;
@@ -69,19 +75,21 @@
     var body = el('rows');
     var list = state.entries;
     if (!list.length) {
-      body.innerHTML = '<tr><td colspan="3" class="muted">пусто</td></tr>';
+      body.innerHTML = '<tr><td colspan="4" class="muted">пусто</td></tr>';
     } else {
       var html = '';
       list.forEach(function (e) {
         var full = join(state.path, e.name);
         html += '<tr>' +
           '<td class="name ' + (e.dir ? 'dir' : 'file') + '" data-path="' + full + '" data-dir="' + e.dir + '">' +
-            (e.dir ? '▸ ' : '· ') + e.name + '</td>' +
+            (e.dir ? '▸ ' : '· ') + esc(e.name) + '</td>' +
+          '<td class="perm">' + esc(e.mode || '') + '</td>' +
           '<td class="size">' + (e.dir ? '—' : human(e.size)) + '</td>' +
           '<td class="acts">' +
-            (e.dir ? '' : '<button class="ghost act" data-act="edit" data-path="' + full + '">правка</button>' +
-                        '<button class="ghost act" data-act="get" data-path="' + full + '">скачать</button>') +
-            '<button class="ghost act danger" data-act="rm" data-path="' + full + '">удалить</button>' +
+            (e.dir ? '' : '<button class="ghost act" data-act="edit" data-path="' + esc(full) + '">правка</button>' +
+                        '<button class="ghost act" data-act="get" data-path="' + esc(full) + '">скачать</button>') +
+            '<button class="ghost act" data-act="chmod" data-path="' + esc(full) + '" data-mode="' + esc(e.mode || '') + '">права</button>' +
+            '<button class="ghost act danger" data-act="rm" data-path="' + esc(full) + '">удалить</button>' +
           '</td></tr>';
       });
       body.innerHTML = html;
@@ -108,7 +116,7 @@
           if (a.dir !== b.dir) return a.dir ? -1 : 1;
           return a.name.localeCompare(b.name);
         });
-        el('where').textContent = '/data/capsule' + (state.path === '/' ? '' : state.path);
+        el('where').textContent = state.path;
         render();
         if (d.truncated) err('список обрезан: слишком много файлов в папке');
       })
@@ -166,6 +174,21 @@
       .catch(function (e) { err('не удалилось: ' + e.message + ' (папка должна быть пустой)'); });
   }
 
+  function chmod(p, cur) {
+    var m = prompt('Права для ' + p + '\n\nобычные:\n' +
+      '  755 — папка / программа\n' +
+      '  644 — обычный файл\n' +
+      '  600 — только владельцу\n' +
+      '  700 — папка только владельцу\n' +
+      '  777 — всем всё\n\nвосьмеричное число:', cur || '644');
+    if (!m) return;
+    m = m.trim().replace(/^0+/, '');
+    if (!/^[0-7]{1,4}$/.test(m)) { err('права — восьмеричные цифры, например 755'); return; }
+    api('api/chmod?' + qs(p) + '&mode=' + m, { method: 'POST' })
+      .then(function () { clearErr(); load(state.path); })
+      .catch(function (e) { err('права не поменялись: ' + e.message); });
+  }
+
   function mkdir() {
     var name = prompt('Имя новой папки:');
     if (!name) return;
@@ -215,6 +238,7 @@
       if (a === 'rm') remove(p);
       else if (a === 'get') download(p);
       else if (a === 'edit') openEditor(p);
+      else if (a === 'chmod') chmod(p, act.dataset.mode);
       return;
     }
     if (cell && cell.dataset.dir === 'true') load(cell.dataset.path);
