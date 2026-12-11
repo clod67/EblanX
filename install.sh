@@ -149,8 +149,10 @@ try_busybox() {
 
 # awk есть почти везде, даже когда base64-апплета нет.
 try_awk() {
-  have awk || return 1
-  LC_ALL=C awk '
+  if have awk; then _awk=awk
+  elif have busybox; then _awk="busybox awk"
+  else return 1; fi
+  LC_ALL=C $_awk '
     BEGIN {
       alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
       for (i = 1; i <= 64; i++) val[substr(alpha, i, 1)] = i - 1
