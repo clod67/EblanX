@@ -35,6 +35,18 @@ static void sock_timeout(s64 c,s64 rsec,s64 ssec){
  sc6(208,c,1,21,(s64)tv,16,0); /* SO_SNDTIMEO */
 }
 
+/* Готовность сокетов через ppoll(2): сервер не должен блокироваться на соединении,
+   в котором браузер ещё ничего не прислал (он открывает сокеты заранее). */
+struct pfd { int fd; short events; short revents; };
+#define PFD_IN 1
+
+static int wait_ready(struct pfd *fds,int n,int timeout_ms){
+ s64 ts[2];
+ ts[0]=(s64)(timeout_ms/1000);
+ ts[1]=(s64)(timeout_ms%1000)*1000000;
+ return (int)sc6(73,(s64)fds,n,(s64)ts,0,0,0);
+}
+
 static void response(s64 c,int code,const char*reason,const char*body){u64 n=slen(body);putsfd(c,"HTTP/1.1 ");num(c,code);putsfd(c," ");putsfd(c,reason);putsfd(c,"\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ");num(c,n);putsfd(c,"\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n");sendall(c,body,n);}
 
 /* ---------------------------------------------------------------- JSON --- */
@@ -284,6 +296,7 @@ static void stats_response(s64 c,int head){
 #define TOKEN_PATH "/data/capsule/auth.token"
 #define HDR_MAX 8192
 #define BODY_MAX (32L*1024L*1024L)
+#define MAXCONN 16
 
 static char g_token[80];
 static char fullbuf[1200];
@@ -695,12 +708,47 @@ static int main(void){
  putsfd(1,"capsule-httpd: http://0.0.0.0:8080  root=/data/capsule/www  stats=/api/stats  files=/files.html\n");
  putsfd(1,g_token[0]?"capsule-httpd: файловый API включён (токен из /data/capsule/auth.token)\n"
                     :"capsule-httpd: нет auth.token -> файловый API отвечает 503\n");
+ /* Один цикл на всех: слушающий сокет плюс до MAXCONN принятых. Обслуживаем только
+    те, где уже есть данные; молчащие закрываем по возрасту (~3 c). */
+ struct pfd pf[1+MAXCONN];
+ struct conn { int fd; int age; int ready; };
+ struct conn cn[MAXCONN];
+ int nc=0;
  for(;;){
-  s64 c=sc3(202,s,0,0);
-  if(c<0)continue;
-  sock_timeout(c,1,10); /* быстрый отбой молчащим сокетам */
-  handle(c);
-  sc1(57,c);
+  int n=0;
+  pf[n].fd=(int)s;pf[n].events=PFD_IN;pf[n].revents=0;n++;
+  for(int i=0;i<nc;i++){pf[n].fd=cn[i].fd;pf[n].events=PFD_IN;pf[n].revents=0;n++;}
+  int npoll=nc;
+  int r=wait_ready(pf,n,200);
+  /* revents снимаем только для тех, кого реально опрашивали */
+  for(int i=0;i<npoll;i++)cn[i].ready=(r>0&&(pf[1+i].revents&PFD_IN))?1:0;
+  if(r>0&&(pf[0].revents&PFD_IN)){
+   s64 c=sc3(202,s,0,0);
+   if(c>=0){
+    if(nc>=MAXCONN){
+     int worst=0;
+     for(int i=1;i<nc;i++)if(cn[i].age<cn[worst].age)worst=i;
+     sc1(57,cn[worst].fd);
+     cn[worst]=cn[nc-1];nc--;
+    }
+    cn[nc].fd=(int)c;cn[nc].age=0;cn[nc].ready=0;nc++;
+   }
+  }
+  for(int i=0;i<nc;){
+   if(cn[i].ready){
+    sock_timeout(cn[i].fd,5,30);
+    handle(cn[i].fd);
+    sc1(57,cn[i].fd);
+    cn[i]=cn[nc-1];nc--;
+    continue;
+   }
+   if(++cn[i].age>15){ /* ~3 c без запроса: это предзагрузка браузера */
+    sc1(57,cn[i].fd);
+    cn[i]=cn[nc-1];nc--;
+    continue;
+   }
+   i++;
+  }
  }
  return 0;
 }
