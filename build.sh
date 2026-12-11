@@ -40,3 +40,9 @@ elif command -v python3 >/dev/null 2>&1; then
   python3 -c 'import base64,sys;sys.stdout.write(base64.encodebytes(open(sys.argv[1],"rb").read()).decode())' "$OUT" > capsule-httpd.b64
   echo "ok: capsule-httpd.b64 ($(wc -c < capsule-httpd.b64) bytes)"
 fi
+
+# и \0NNN-версию для прошивок, где нет base64/awk (см. DECODER=octet)
+if command -v python3 >/dev/null 2>&1; then
+  python3 -c 'import sys;d=open(sys.argv[1],"rb").read();sys.stdout.write("\n".join("".join("\\0%03o"%b for b in d[i:i+32]) for i in range(0,len(d),32))+"\n")' "$OUT" > capsule-httpd.oct
+  echo "ok: capsule-httpd.oct ($(wc -c < capsule-httpd.oct) bytes)"
+fi

@@ -12,7 +12,7 @@
 #   DEST=/data/capsule        куда ставить
 #   REPO=clod67/EblanX REF=main   откуда брать файлы
 #   BASE=https://...          свой базовый URL вместо raw.githubusercontent.com
-#   DECODER=auto|base64|toybox|busybox|awk|python|openssl|uudecode
+#   DECODER=auto|base64|toybox|busybox|awk|python|openssl|uudecode|octet
 #                             чем раскодировать бинарь (по умолчанию auto)
 #
 # Скрипт идемпотентен: повторный запуск обновляет файлы и перезапускает сервер.
@@ -59,15 +59,17 @@ available() {
 }
 
 # Перебираем загрузчики до первого осмысленного файла.
+# Имена переменных с префиксом _f: функция вызывается и из декодеров, нельзя
+# затирать $_in/$_out.
 fetch_text() {
-  _url=$1
-  _out=$2
-  for _dl in curl wget busybox-wget toybox-wget; do
-    available "$_dl" || continue
-    rm -f "$_out"
-    try_download "$_dl" "$_url" "$_out" || continue
-    if [ -s "$_out" ] && looks_text "$_out"; then DL=$_dl; return 0; fi
-    say "загрузчик $_dl отдал битый файл ($(wc -c <"$_out" 2>/dev/null || echo 0) байт), пробую следующий"
+  _fu=$1
+  _fo=$2
+  for _fdl in curl wget busybox-wget toybox-wget; do
+    available "$_fdl" || continue
+    rm -f "$_fo"
+    try_download "$_fdl" "$_fu" "$_fo" || continue
+    if [ -s "$_fo" ] && looks_text "$_fo"; then DL=$_fdl; return 0; fi
+    say "загрузчик $_fdl отдал битый файл ($(wc -c <"$_fo" 2>/dev/null || echo 0) байт), пробую следующий"
   done
   return 1
 }
@@ -205,12 +207,40 @@ try_uudecode() {
   check_bin "$_out"
 }
 
+# Крайний случай: в прошивке нет вообще ничего, кроме sh, printf и read.
+# Тогда бинарь берём как \0NNN-последовательности и печатаем встроенным printf.
+try_octet() {
+  _oct_path="${_in%/*}/capsule-httpd.oct"
+  if [ ! -s "$_oct_path" ]; then
+    fetch_text "$BASE/capsule-httpd.oct" "$_oct_path" || return 1
+  fi
+  rm -f "$_out"
+  while IFS= read -r _oct_line; do
+    printf '%b' "$_oct_line" >>"$_out"
+  done <"$_oct_path"
+  check_bin "$_out"
+}
+
 want() { [ "${DECODER:-auto}" = "auto" ] || [ "${DECODER:-auto}" = "$1" ]; }
+
+# Какой инструмент нужен стратегии (пусто = такого инструмента тут нет).
+strategy_tool() {
+  case $1 in
+    base64)   have base64   && echo base64 ;;
+    toybox)   have toybox   && echo toybox ;;
+    busybox)  have busybox  && echo busybox ;;
+    awk)      if have awk; then echo awk; elif have busybox; then echo "busybox awk"; fi ;;
+    python)   if have python3; then echo python3; elif have python; then echo python; fi ;;
+    openssl)  have openssl  && echo openssl ;;
+    uudecode) have uudecode && echo uudecode ;;
+    octet)    have printf   && echo printf ;;
+  esac
+}
 
 attempt() {
   _name=$1
   want "$_name" || return 1
-  if ! have "$_name"; then TRACE="$TRACE $_name:нет"; return 1; fi
+  if [ -z "$(strategy_tool "$_name")" ]; then TRACE="$TRACE $_name:нет"; return 1; fi
   if "try_$_name"; then TRACE="$TRACE $_name:ok"; return 0; fi
   TRACE="$TRACE $_name:не вышло"
   rm -f "$_out"
@@ -229,6 +259,7 @@ decode() {
   attempt python   && return 0
   attempt openssl  && return 0
   attempt uudecode && return 0
+  attempt octet    && return 0
   say "попытки:${TRACE}" >&2
   return 1
 }
@@ -239,7 +270,7 @@ diagnose() {
   echo "uname: $(uname -a 2>/dev/null)" >&2
   echo "PATH: $PATH" >&2
   echo "DECODER: ${DECODER:-auto}  WANT_SHA: ${WANT_SHA:-нет}" >&2
-  for c in base64 toybox busybox awk openssl python3 python uudecode curl wget od hexdump tr head sha256sum; do
+  for c in base64 toybox busybox awk openssl python3 python uudecode curl wget od hexdump tr head printf sha256sum; do
     echo "  $c = $(command -v "$c" 2>/dev/null || echo '-')" >&2
   done
   if have busybox; then
