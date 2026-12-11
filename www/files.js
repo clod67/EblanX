@@ -44,17 +44,22 @@
     el('token').focus();
   }
 
+  /* Токен уходит и заголовком, и в ?t= — если один путь не дошёл, работает другой. */
   function api(path, opts) {
     opts = opts || {};
     opts.headers = opts.headers || {};
     opts.headers['X-Capsule-Token'] = token();
-    return fetch(path, opts).then(function (r) {
-      if (r.status === 401 || r.status === 503) {
-        needToken();
-        throw new Error(r.status === 503 ? 'на капсуле нет auth.token' : 'неверный токен');
-      }
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r;
+    var url = path + (path.indexOf('?') < 0 ? '?' : '&') + 't=' + encodeURIComponent(token());
+    return fetch(url, opts).then(function (r) {
+      if (r.ok) return r;
+      return r.text().then(function (t) {
+        t = (t || '').replace(/\s+/g, ' ').slice(0, 200);
+        if (r.status === 401 || r.status === 503) {
+          needToken();
+          el('gate-err').textContent = 'сервер: ' + t;
+        }
+        throw new Error('HTTP ' + r.status + ' на ' + url + ' — ' + t);
+      });
     });
   }
 

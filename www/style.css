@@ -12,6 +12,10 @@
 
 * { box-sizing: border-box; }
 
+/* Атрибут hidden должен побеждать display из классов (.editor, .gate, #app):
+   иначе пустая панель редактора висит поверх страницы и съедает все клики. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   padding: 0 0 40px;
