@@ -500,6 +500,7 @@ static void fs_get(s64 c,const char *rel,int head){
  if(fd<0){jerr(c,404,"Not Found","файл не найден",head);return;}
  s64 size=sc3(62,fd,0,2);
  if(size<0||size>64L*1024L*1024L){sc1(57,fd);jerr(c,413,"Payload Too Large","слишком большой файл",head);return;}
+ sc3(62,fd,0,0); /* обратно в начало после замера размера */
  putsfd(c,"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"");
  {
   const char *p=name_of(rel);
@@ -677,6 +678,7 @@ static void handle(s64 c){
  if(f<0){response(c,404,"Not Found","not found\n");return;}
  s64 size=sc3(62,f,0,2);
  if(size<0||size>64L*1024L*1024L){sc1(57,f);response(c,413,"Payload Too Large","file too large\n");return;}
+ sc3(62,f,0,0); /* lseek(SEEK_END) оставил позицию в конце — возвращаемся в начало */
  putsfd(c,"HTTP/1.1 200 OK\r\nContent-Type: ");
  putsfd(c,mime(path));
  putsfd(c,"\r\nContent-Length: ");
