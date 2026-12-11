@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EBLAN — файлы капсулы</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="fm">
+<header class="bar">
+  <h1><span class="brand">EBLAN</span> files</h1>
+  <div class="host"><span id="where">/data/capsule</span></div>
+  <div class="live">
+    <a class="lnk" href="index.html">статистика</a>
+    <button id="lock" class="ghost" title="Забыть токен">выйти</button>
+  </div>
+</header>
+
+<section id="gate" class="gate" hidden>
+  <h2>Нужен токен</h2>
+  <p>Он лежит на капсуле в <code>/data/capsule/auth.token</code>:</p>
+  <pre>cat /data/capsule/auth.token</pre>
+  <div class="row">
+    <input id="token" type="password" placeholder="токен" autocomplete="off">
+    <button id="save-token">Войти</button>
+  </div>
+  <p id="gate-err" class="err"></p>
+</section>
+
+<div id="app" hidden>
+  <div class="toolbar">
+    <nav id="crumbs" class="crumbs"></nav>
+    <div class="tools">
+      <button id="up" class="ghost" title="На уровень выше">вверх</button>
+      <button id="newdir" class="ghost">папка</button>
+      <label class="upload">загрузить<input id="file" type="file" multiple hidden></label>
+    </div>
+  </div>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <table class="files">
+    <thead><tr><th>имя</th><th>размер</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="3" class="muted">загрузка…</td></tr></tbody>
+  </table>
+
+  <p class="warn">Удаление здесь без корзины. Правка перезаписывает файл целиком.</p>
+</div>
+
+<section id="editor" class="editor" hidden>
+  <div class="editor-head">
+    <b id="edit-name">—</b>
+    <div>
+      <button id="save">Сохранить</button>
+      <button id="close" class="ghost">Закрыть</button>
+    </div>
+  </div>
+  <textarea id="edit-body" spellcheck="false"></textarea>
+  <p class="muted" id="edit-note"></p>
+</section>
+
+<script src="files.js"></script>
+</body>
+</html>

@@ -329,9 +329,23 @@ for f in start.sh stop.sh status.sh; do
   chmod 755 "$TMP/$f"
 done
 
-for f in index.html style.css app.js; do
+for f in index.html style.css app.js files.html files.js; do
   fetch_text "$BASE/www/$f" "$TMP/www/$f" || die "не скачался www/$f"
 done
+
+# Токен файлового менеджера: создаём один раз, дальше не трогаем.
+TOKEN_FILE="$DEST/auth.token"
+if [ ! -s "$TOKEN_FILE" ]; then
+  T=$( ( date +%s%N 2>/dev/null || date +%s; head -c 32 /dev/urandom 2>/dev/null ) | sha256sum 2>/dev/null )
+  T=${T%% *}
+  T=$(printf '%.32s' "${T:-fallback-token}")
+  ( umask 077; printf '%s\n' "$T" >"$TOKEN_FILE" ) || die "не смог записать $TOKEN_FILE"
+  TOKEN_MSG="создан новый токен"
+else
+  T=$(head -n 1 "$TOKEN_FILE" 2>/dev/null)
+  TOKEN_MSG="токен уже был"
+fi
+say "$TOKEN_MSG: $T"
 
 # Останавливаем до замены бинаря: иначе ETXTBSY на работающем файле.
 if [ -x "$DEST/stop.sh" ]; then sh "$DEST/stop.sh" >/dev/null 2>&1 || true; fi
@@ -339,13 +353,15 @@ if [ -x "$DEST/stop.sh" ]; then sh "$DEST/stop.sh" >/dev/null 2>&1 || true; fi
 rm -f "$DEST/capsule-httpd"
 mv "$TMP/capsule-httpd" "$DEST/capsule-httpd"
 for f in start.sh stop.sh status.sh; do mv "$TMP/$f" "$DEST/$f"; done
-for f in index.html style.css app.js; do mv "$TMP/www/$f" "$DEST/www/$f"; done
+for f in index.html style.css app.js files.html files.js; do mv "$TMP/www/$f" "$DEST/www/$f"; done
 rm -rf "$TMP"
 
 if sh "$DEST/start.sh"; then
   IP=$(hostname -I 2>/dev/null | tr ' ' '\n' | head -n 1)
   [ -n "$IP" ] || IP="<IP капсулы>"
-  say "готово: http://$IP:8080  (статистика: http://$IP:8080/api/stats)"
+  say "статистика: http://$IP:8080"
+  say "файлы:      http://$IP:8080/files.html"
+  say "токен:      $T"
 else
   say "файлы на месте, но сервер не запустился — смотри $DEST/capsule-httpd.log"
   exit 1
