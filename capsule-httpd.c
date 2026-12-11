@@ -447,15 +447,17 @@ static void jok(s64 c,int head){
 
 static void fs_list(s64 c,const char *rel,int head){
  joinpath(fullbuf,rel);
- s64 fd=sc6(56,(s64)-100,(s64)fullbuf,0x10000|0x20000,0,0,0); /* O_DIRECTORY|O_NOFOLLOW */
+ /* Без O_DIRECTORY: ядро капсулы отбивает его с EINVAL(-22). Каталог открывается
+    обычным O_RDONLY, а что это каталог, видно по первому getdents64. */
+ s64 fd=sc6(56,(s64)-100,(s64)fullbuf,0x20000,0,0,0); /* O_RDONLY|O_NOFOLLOW */
  int e1=0,e2=0;
  if(fd<0){
   e1=(int)fd;
-  fd=sc6(56,(s64)-100,(s64)fullbuf,0x10000,0,0,0); /* без O_NOFOLLOW: корень не симлинк */
+  fd=sc6(56,(s64)-100,(s64)fullbuf,0,0,0,0); /* без O_NOFOLLOW */
   if(fd<0)e2=(int)fd;
  }
  if(fd<0){
-  jl=0;jput("{\"error\":\"");jput("not a directory: errno ");
+  jl=0;jput("{\"error\":\"");jput("open failed: errno ");
   js64(e1);jput("/");js64(e2);jput(", path ");
   jqe(fullbuf);jput("\"}");jbuf[jl]=0;
   send_json_body(c,404,"Not Found",(u64)jl,head);
@@ -464,9 +466,16 @@ static void fs_list(s64 c,const char *rel,int head){
  jl=0;
  jput("{\"path\":");jq(rel);jput(",\"entries\":[");
  char db[4096];
+ s64 r=sc3(61,fd,(s64)db,sizeof(db));
+ if(r<0){
+  sc1(57,fd);
+  jl=0;jput("{\"error\":\"");jput("не каталог: getdents errno ");js64(r);jput(", path ");
+  jqe(fullbuf);jput("\"}");jbuf[jl]=0;
+  send_json_body(c,404,"Not Found",(u64)jl,head);
+  return;
+ }
  int first=1,truncated=0;
  for(;;){
-  s64 r=sc3(61,fd,(s64)db,sizeof(db));
   if(r<=0)break;
   for(s64 off=0;off<r;){
    unsigned char *e=(unsigned char*)(db+off);
@@ -510,6 +519,7 @@ static void fs_list(s64 c,const char *rel,int head){
    jchr('}');
   }
   if(truncated)break;
+  r=sc3(61,fd,(s64)db,sizeof(db));
  }
  sc1(57,fd);
  jput("],\"truncated\":");
@@ -521,6 +531,19 @@ static void fs_list(s64 c,const char *rel,int head){
 
 static void fs_get(s64 c,const char *rel,int head){
  joinpath(fullbuf,rel);
+ /* Папку не отдаём файлом: иначе 0 байт с чужим Content-Length. O_DIRECTORY не
+    используем — ядро капсулы отбивает его с EINVAL. */
+ {
+  char st[160];
+  for(int i2=0;i2<160;i2++)st[i2]=0;
+  if(sc6(79,(s64)-100,(s64)fullbuf,(s64)st,0,0,0)>=0){
+   u64 m=(u64)(*(unsigned int*)(st+16));
+   if((m&0xF000)==0x4000){
+    jerr(c,404,"Not Found","это папка: её листают, а не качают",head);
+    return;
+   }
+  }
+ }
  s64 fd=sc6(56,(s64)-100,(s64)fullbuf,0x20000,0,0,0); /* O_RDONLY|O_NOFOLLOW */
  if(fd<0){fd=sc6(56,(s64)-100,(s64)fullbuf,0,0,0,0);}
  if(fd<0){
