@@ -39,7 +39,7 @@ initd_script() {
 $MARK
 # Веб-сервер капсулы. Ставится и снимается autostart.sh.
 case "\$1" in
-  start)   sh "$BASE/start.sh" ;;
+  start)   sh "$BASE/start.sh" >/dev/null 2>&1 & ;;
   stop)    sh "$BASE/stop.sh" 2>/dev/null || true ;;
   restart) sh "$BASE/stop.sh" 2>/dev/null || true; sh "$BASE/start.sh" ;;
   status)  sh "$BASE/status.sh" 2>/dev/null || true ;;
