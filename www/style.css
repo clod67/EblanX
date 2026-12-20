@@ -230,3 +230,25 @@ td.acts .act { padding: 4px 9px; margin-left: 5px; font-size: 12px; }
   border: 1px solid var(--line); background: #0b1017; color: var(--fg);
   font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
+
+/* --- LED ring (led.html) --- */
+.card {
+  max-width: 1060px; margin: 0 auto 14px; padding: 14px 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+}
+.card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.mode.danger { border-color: #6b3b3b; color: #ffb3b3; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.sw {
+  width: 26px; height: 26px; border-radius: 50%; padding: 0;
+  background: var(--dot); border: 1px solid #00000055;
+}
+.rng { display: block; color: var(--dim); font-size: 13px; margin: 10px 0; }
+.rng input { width: 100%; }
+.ring { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 10px 0; }
+.seg {
+  aspect-ratio: 1 / 1; border-radius: 12px; font: 12px/1 ui-monospace, monospace;
+  background: #0b1017; color: var(--dim); border: 1px solid var(--line);
+}
+.seg.on { background: var(--dot); color: #06110c; border-color: transparent; box-shadow: 0 0 12px var(--dot); }

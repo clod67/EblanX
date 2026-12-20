@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EBLAN — кольцо капсулы</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="fm">
+<header class="bar">
+  <h1><span class="brand">EBLAN</span> ring</h1>
+  <div class="host"><span id="where">кольцо</span></div>
+  <div class="live">
+    <a class="lnk" href="index.html">статистика</a>
+    <a class="lnk" href="files.html">файлы</a>
+    <button id="lock" class="ghost" title="Забыть токен">выйти</button>
+  </div>
+</header>
+
+<section id="gate" class="gate" hidden>
+  <h2>Нужен токен</h2>
+  <p>Он лежит на капсуле в <code>/data/capsule/auth.token</code>:</p>
+  <pre>cat /data/capsule/auth.token</pre>
+  <div class="row">
+    <input id="token" type="password" placeholder="токен" autocomplete="off">
+    <button id="save-token">Войти</button>
+  </div>
+  <p id="gate-err" class="err"></p>
+</section>
+
+<div id="app" hidden>
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="card">
+    <h2>режим</h2>
+    <div class="modes">
+      <button class="mode" data-mode="solid">заливка</button>
+      <button class="mode" data-mode="rainbow">переливание</button>
+      <button class="mode" data-mode="breathe">дыхание</button>
+      <button class="mode" data-mode="chase">бегущая точка</button>
+      <button class="mode" data-mode="manual">по сегментам</button>
+      <button class="mode danger" data-mode="off">погасить</button>
+    </div>
+    <p class="muted" id="state">—</p>
+  </section>
+
+  <section class="card">
+    <h2>цвет</h2>
+    <div class="row">
+      <input id="color" type="color" value="#28c88c">
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <label class="rng">яркость <b id="bright-v">70</b>%
+      <input id="bright" type="range" min="5" max="100" step="5" value="70">
+    </label>
+    <label class="rng">скорость <b id="speed-v">50</b>
+      <input id="speed" type="range" min="1" max="100" step="1" value="50">
+    </label>
+    <div class="row">
+      <button id="apply">применить цвет</button>
+      <button id="top" class="ghost" title="Верхний индикатор над кольцом">в верхний индикатор</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>сегменты кольца</h2>
+    <p class="muted">Клик по сегменту красит его текущим цветом (режим «по сегментам»). 0 — сверху, дальше по часовой стрелке.</p>
+    <div class="ring" id="ring"></div>
+    <div class="row"><button id="clear-ring" class="ghost">очистить сегменты</button></div>
+  </section>
+
+  <p class="warn">Кольцом владеет Маруся: если колонка говорит, анимация штатная может перебить наши цвета. Кнопка «погасить» возвращает кольцо в ноль.</p>
+</div>
+
+<script src="led.js"></script>
+</body>
+</html>

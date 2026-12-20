@@ -155,3 +155,25 @@ capsule-httpd.b64 (base64), потому что install.sh качает толь
 -----------
 Сервер статический: PHP не исполняется (см. php/README.txt), CGI нет, TLS нет —
 только HTTP в локальной сети. Не выставляй 8080 в интернет как есть.
+
+Кольцо
+------
+Страница http://IP:8080/led.html, ссылка «кольцо» есть на дашборде и в файлах.
+Железо то же, что в github.com/ryysel/capsula-led: устройство /dev/led_multi_ctrl,
+ioctl _IOW('z',1) с массивом каналов по 20 байт (trigger, delayed_ms, brightness,
+delay_on, delay_off), каналов обычно 39. Отсчёт: 0,1,2 — верхний индикатор R,G,B;
+кольцо, пиксель p — 3+3p зелёный, 4+3p красный, 5+3p синий. Экранный сегмент 0 —
+это 12 часов, на железе это пиксель 3, поэтому в сервере сдвиг (u+3)%12.
+
+  GET  /api/led                состояние: available, leds, mode, r,g,b,bright,
+                               speed, top[3], pixels[12][3]
+  POST /api/led?mode=solid&r=255&g=0&b=0&bright=100
+  POST /api/led?mode=rainbow&speed=50        переливание (также breathe, chase)
+  POST /api/led?mode=manual&p=3&r=0&g=255&b=0   один сегмент
+  POST /api/led?mode=top&r=0&g=0&b=255          верхний индикатор
+  POST /api/led?mode=off                        погасить всё
+
+Анимация крутится в том же цикле ppoll (кадр раз в 40..400 мс по speed), без
+потоков и таймеров. Оба запроса требуют токен, как и файловое API. Если
+/dev/led_multi_ctrl не открылся: GET отдаёт available:false, POST — 503.
+Кольцом владеет Маруся: пока колонка говорит, штатная анимация перебьёт цвета.

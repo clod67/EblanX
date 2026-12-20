@@ -42,6 +42,129 @@ static void sleep_ms(s64 ms){
  sc6(101,(s64)ts,0,0,0,0,0);
 }
 
+/* ------------------------------------------------------------------ кольцо ---
+   Референс: github.com/ryysel/capsula-led. Устройство /dev/led_multi_ctrl,
+   каналов обычно 39, каждый — 20 байт: trigger, delayed_ms, brightness, on, off.
+   Каналы: 0,1,2 — верхний светодиод R,G,B; кольцо, пиксель p:
+   3+3p зелёный, 4+3p красный, 5+3p синий. trigger=1 значит «горит по значению». */
+#define LED_DEV "/dev/led_multi_ctrl"
+#define LED_MAXCH 64
+#define LED_REC 20
+#define LED_SET20 0x40147a01UL /* _IOW('z',1,sizeof(struct led_ctrl_data)) */
+#define LED_SETP  0x40087a01UL /* _IOW('z',1,sizeof(ptr)) — если прошивка ждёт так */
+#define LED_GETN  0x80047a02UL /* _IOR('z',2,int) */
+
+static int g_ledfd=-1;
+static int g_ledn=0;
+static unsigned char g_led[LED_MAXCH*LED_REC];
+static int g_mode=0;   /* 0 off, 1 solid, 2 rainbow, 3 breathe, 4 chase, 5 manual */
+static int g_r=40,g_g=200,g_b=140;
+static int g_bright=70;
+static int g_speed=50;
+static int g_top[3];
+static unsigned char g_man[12][3];
+static int g_phase=0;
+static s64 g_next=0;
+
+static s64 now_ms(void){s64 ts[2];ts[0]=0;ts[1]=0;sc3(113,1,(s64)ts,0);return ts[0]*1000+ts[1]/1000000;}
+
+static void led_reset(void){
+ for(int i=0;i<LED_MAXCH;i++){
+  unsigned char *e=g_led+i*LED_REC;
+  for(int k=0;k<LED_REC;k++)e[k]=0;
+  *(u32*)e=1; /* TRIG_DEF_ON */
+ }
+}
+static void led_ch(int ch,int v){
+ if(ch<0||ch>=g_ledn||ch>=LED_MAXCH)return;
+ if(v<0)v=0;
+ if(v>255)v=255;
+ unsigned char *e=g_led+(u32)ch*LED_REC;
+ *(u32*)e=1;
+ *(u32*)(e+8)=(u32)v;
+}
+static int led_open(void){
+ if(g_ledfd>=0)return 0;
+ s64 f=sc6(56,(s64)-100,(s64)LED_DEV,2,0,0,0); /* O_RDWR */
+ if(f<0)return -1;
+ g_ledfd=(int)f;
+ int n=0;
+ if(sc3(29,f,(s64)LED_GETN,(s64)&n)>=0&&n>0&&n<=LED_MAXCH)g_ledn=n;
+ if(g_ledn<=0)g_ledn=39;
+ led_reset();
+ return 0;
+}
+static int led_apply(void){
+ if(g_ledfd<0)return -1;
+ if(sc3(29,g_ledfd,(s64)LED_SET20,(s64)g_led)>=0)return 0;
+ if(sc3(29,g_ledfd,(s64)LED_SETP,(s64)g_led)>=0)return 0;
+ return -1;
+}
+/* Пиксель для экрана: 0 — это 12 часов, по часовой стрелке. На железе 12 часов —
+   это третий пиксель, поэтому сдвигаем на 3. */
+static void led_ring(int u,int r,int g,int b){
+ int p=(u+3)%12;
+ led_ch(3+3*p,g);
+ led_ch(4+3*p,r);
+ led_ch(5+3*p,b);
+}
+static void led_top(int r,int g,int b){led_ch(0,r);led_ch(1,g);led_ch(2,b);}
+static int bri(int v){int x=v*g_bright/100;return x<0?0:(x>255?255:x);}
+static void hsv2rgb(int h,int *r,int *g,int *b){
+ h=((h%360)+360)%360;
+ int seg=h/60,f=h%60;
+ int q=255*(60-f)/60,t=255*f/60;
+ switch(seg){
+  case 0:*r=255;*g=t;*b=0;break;
+  case 1:*r=q;*g=255;*b=0;break;
+  case 2:*r=0;*g=255;*b=t;break;
+  case 3:*r=0;*g=q;*b=255;break;
+  case 4:*r=t;*g=0;*b=255;break;
+  default:*r=255;*g=0;*b=q;break;
+ }
+}
+static int led_animating(void){return g_mode==2||g_mode==3||g_mode==4;}
+static void led_build(void){
+ led_reset();
+ led_top(bri(g_top[0]),bri(g_top[1]),bri(g_top[2]));
+ for(int u=0;u<12;u++){
+  int r=0,g=0,b=0;
+  if(g_mode==1){r=g_r;g=g_g;b=g_b;}
+  else if(g_mode==2){hsv2rgb(g_phase+u*30,&r,&g,&b);}
+  else if(g_mode==3){
+   int k=g_phase%200;
+   if(k>100)k=200-k;
+   r=g_r*k/100;g=g_g*k/100;b=g_b*k/100;
+  }else if(g_mode==4){
+   int d=(u-(g_phase%12)+12)%12;
+   int lvl=d==0?100:(d==1?45:(d==2?18:0));
+   r=g_r*lvl/100;g=g_g*lvl/100;b=g_b*lvl/100;
+  }else if(g_mode==5){r=g_man[u][0];g=g_man[u][1];b=g_man[u][2];}
+  led_ring(u,bri(r),bri(g),bri(b));
+ }
+}
+static int led_step_ms(void){
+ int step=400-(g_speed*36)/10; /* speed 1 -> ~400 мс, 100 -> 40 мс */
+ if(step<40)step=40;
+ return step;
+}
+static void led_push(void){
+ if(led_open()!=0)return;
+ led_build();
+ led_apply();
+ g_next=now_ms()+led_step_ms();
+}
+static void led_tick(void){
+ if(g_ledfd<0)return;
+ if(!led_animating())return;
+ s64 t=now_ms();
+ if(t<g_next)return;
+ g_phase=(g_phase+(g_speed/10)+1)%600000;
+ led_build();
+ led_apply();
+ g_next=t+led_step_ms();
+}
+
 /* Готовность сокетов через ppoll(2): сервер не должен блокироваться на соединении,
    в котором браузер ещё ничего не прислал (он открывает сокеты заранее). */
 struct pfd { int fd; short events; short revents; };
@@ -624,10 +747,86 @@ static void fs_mkdir(s64 c,const char *rel,int head){
 }
 
 /* Права: fchmodat(AT_FDCWD, path, mode, 0) = aarch64 syscall 53. */
-static void fs_chmod(s64 c,const char *rel,u64 mode,int head){
- joinpath(fullbuf,rel);
+static void fs_chmod(s64 c,const char *rel,u64 mode,int head){ joinpath(fullbuf,rel);
  if(sc6(53,(s64)-100,(s64)fullbuf,(s64)mode,0,0,0)>=0){jok(c,head);return;}
  jerr(c,500,"Internal Server Error","права не поменялись",head);
+}
+
+/* ----------------------------------------------------------- API кольца --- */
+static int pnum(const char *q,const char *name,int *out,int lo,int hi){
+ char b[16];
+ if(param(q,name,b,sizeof(b))<0)return 0;
+ int v=0,i=0,any=0;
+ if(b[0]=='-'){v=0;i=1;}
+ for(;b[i];i++){
+  if(b[i]<'0'||b[i]>'9')return 0;
+  v=v*10+(b[i]-'0');
+  any=1;
+  if(v>100000)v=100000;
+ }
+ if(!any)return 0;
+ if(v<lo)v=lo;
+ if(v>hi)v=hi;
+ *out=v;
+ return 1;
+}
+static void led_state_json(void){
+ jl=0;
+ jput("{\"available\":");jput(led_open()==0?"true":"false");
+ jput(",\"leds\":");ju(g_ledfd>=0?(u64)g_ledn:0);
+ jput(",\"mode\":");ju((u64)g_mode);
+ jput(",\"r\":");ju((u64)g_r);jput(",\"g\":");ju((u64)g_g);jput(",\"b\":");ju((u64)g_b);
+ jput(",\"bright\":");ju((u64)g_bright);
+ jput(",\"speed\":");ju((u64)g_speed);
+ jput(",\"top\":[");ju((u64)g_top[0]);jchr(',');ju((u64)g_top[1]);jchr(',');ju((u64)g_top[2]);jchr(']');
+ jput(",\"pixels\":[");
+ for(int u=0;u<12;u++){
+  if(u)jchr(',');
+  jchr('[');ju((u64)g_man[u][0]);jchr(',');ju((u64)g_man[u][1]);jchr(',');ju((u64)g_man[u][2]);jchr(']');
+ }
+ jput("]}");
+}
+static void led_post(s64 c,const char *q,int head){
+ if(led_open()!=0){
+  jerr(c,503,"Service Unavailable","нет /dev/led_multi_ctrl: кольцо на этой капсуле недоступно",head);
+  return;
+ }
+ char mb[16];
+ int r=0,g=0,b=0,p=0;
+ int has_r=pnum(q,"r",&r,0,255);
+ int has_g=pnum(q,"g",&g,0,255);
+ int has_b=pnum(q,"b",&b,0,255);
+ int has_p=pnum(q,"p",&p,0,11);
+ pnum(q,"bright",&g_bright,1,100);
+ pnum(q,"speed",&g_speed,1,100);
+ int top_only=0;
+ if(param(q,"mode",mb,sizeof(mb))>=0){
+  if(eq(mb,"off")){g_mode=0;g_top[0]=g_top[1]=g_top[2]=0;}
+  else if(eq(mb,"solid"))g_mode=1;
+  else if(eq(mb,"rainbow"))g_mode=2;
+  else if(eq(mb,"breathe"))g_mode=3;
+  else if(eq(mb,"chase"))g_mode=4;
+  else if(eq(mb,"manual"))g_mode=5;
+  else if(eq(mb,"top"))top_only=1;
+  else {jerr(c,400,"Bad Request","mode: off|solid|rainbow|breathe|chase|manual|top",head);return;}
+ }
+ if(top_only){
+  if(has_r)g_top[0]=r;
+  if(has_g)g_top[1]=g;
+  if(has_b)g_top[2]=b;
+ }else if(g_mode==5&&has_p){
+  if(has_r)g_man[p][0]=r;
+  if(has_g)g_man[p][1]=g;
+  if(has_b)g_man[p][2]=b;
+ }else{
+  if(has_r)g_r=r;
+  if(has_g)g_g=g;
+  if(has_b)g_b=b;
+ }
+ g_phase=0;
+ led_push();
+ led_state_json();
+ send_json_body(c,200,"OK",(u64)jl,head);
 }
 
 /* ------------------------------------------------------------- роутер --- */
@@ -741,6 +940,11 @@ static void handle(s64 c){
    fs_chmod(c,rel,mode,head);
    return;
   }
+  if(eq(path,"/api/led")){
+   if(get||head){led_state_json();send_json_body(c,200,"OK",(u64)jl,head);return;}
+   led_post(c,q,head);
+   return;
+  }
   jerr(c,404,"Not Found","нет такого api",head);
   return;
  }
@@ -812,7 +1016,8 @@ static int main(void){
   pf[n].fd=(int)s;pf[n].events=PFD_IN;pf[n].revents=0;n++;
   for(int i=0;i<nc;i++){pf[n].fd=cn[i].fd;pf[n].events=PFD_IN;pf[n].revents=0;n++;}
   int npoll=nc;
-  int r=wait_ready(pf,n,200);
+  int r=wait_ready(pf,n,led_animating()?60:200);
+  led_tick();
   /* revents снимаем только для тех, кого реально опрашивали */
   for(int i=0;i<npoll;i++)cn[i].ready=(r>0&&(pf[1+i].revents&PFD_IN))?1:0;
   if(r>0&&(pf[0].revents&PFD_IN)){

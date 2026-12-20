@@ -329,7 +329,7 @@ for f in start.sh stop.sh status.sh; do
   chmod 755 "$TMP/$f"
 done
 
-for f in index.html style.css app.js files.html files.js; do
+for f in index.html style.css app.js files.html files.js led.html led.js; do
   fetch_text "$BASE/www/$f" "$TMP/www/$f" || die "не скачался www/$f"
 done
 
@@ -353,7 +353,7 @@ if [ -x "$DEST/stop.sh" ]; then sh "$DEST/stop.sh" >/dev/null 2>&1 || true; fi
 rm -f "$DEST/capsule-httpd"
 mv "$TMP/capsule-httpd" "$DEST/capsule-httpd"
 for f in start.sh stop.sh status.sh; do mv "$TMP/$f" "$DEST/$f"; done
-for f in index.html style.css app.js files.html files.js; do mv "$TMP/www/$f" "$DEST/www/$f"; done
+for f in index.html style.css app.js files.html files.js led.html led.js; do mv "$TMP/www/$f" "$DEST/www/$f"; done
 rm -rf "$TMP"
 
 if sh "$DEST/start.sh"; then
