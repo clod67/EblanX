@@ -122,19 +122,26 @@ install.sh в конце сам вызывает autostart.sh install; отде�
 
   sh /data/capsule/autostart.sh            # поставить (то же, что install)
   sh /data/capsule/autostart.sh status     # куда прописано и что нашлось
+  sh /data/capsule/autostart.sh probe      # чем эта прошивка вообще стартует сервисы
   sh /data/capsule/autostart.sh remove     # снять автозапуск
   sh /data/capsule/autostart.sh start      # дёрнуть сервис, как это делает init
 
-Скрипт сам выбирает механизм прошивки, пробуя по порядку:
+Системд тут не обязателен: скрипт сам перебирает механизмы прошивки по порядку
+и печатает, каким получилось.
 
-  1. systemd — /etc/systemd/system/capsule-httpd.service (+ enable);
-  2. прошивка через оверлей — /data/overlay/upper/etc/init.d/S99capsule-httpd;
-  3. обычный /etc/init.d/S99capsule-httpd, если он на запись;
-  4. /data/overlay/etc/init.d/S99capsule-httpd.
+  1. init.d на запись — /data/overlay/upper/etc/init.d/S99capsule-httpd
+     (оверлей поверх /etc), потом /etc/init.d и /data/overlay/etc/init.d;
+  2. дописать запуск в /etc/rc.local;
+  3. дописать в /data/local/userinit.sh (android-подобные прошивки);
+  4. дописать в /oem/rc.local;
+  5. android init — /system/etc/init/eblan-httpd.rc (или /vendor, /oem);
+  6. systemd — /etc/systemd/system/capsule-httpd.service (+ enable), если он есть.
 
-Init-скрипт понимает start|stop|restart|status и просто зовёт start.sh из
-каталога, где лежит сам. Если ни один каталог не пишется, autostart.sh честно
-скажет об этом и попросит вывод `ls -ld /etc/init.d /data/overlay/upper/etc/init.d`.
+Init-скрипт понимает start|stop|restart|status и зовёт start.sh из каталога, где
+лежит сам; start уходит в фон, поэтому загрузку не тормозит. Если ничего не
+подошло, autostart.sh честно скажет об этом — пришли вывод
+`sh /data/capsule/autostart.sh probe`, по нему видно, чем тут на самом деле
+поднимают сервисы (PID 1, inittab, rc.local, оверлей, android init).
 
 Про GitHub
 ----------
