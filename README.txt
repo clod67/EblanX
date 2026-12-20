@@ -116,6 +116,26 @@ GET /api/stats
 start.sh/stop.sh/status.sh находят свой каталог сами (dirname $0), поэтому
 работают из любой папки — как после install.sh с DEST, так и из /data/capsule.
 
+Автозапуск при загрузке
+-----------------------
+install.sh в конце сам вызывает autostart.sh install; отдельно:
+
+  sh /data/capsule/autostart.sh            # поставить (то же, что install)
+  sh /data/capsule/autostart.sh status     # куда прописано и что нашлось
+  sh /data/capsule/autostart.sh remove     # снять автозапуск
+  sh /data/capsule/autostart.sh start      # дёрнуть сервис, как это делает init
+
+Скрипт сам выбирает механизм прошивки, пробуя по порядку:
+
+  1. systemd — /etc/systemd/system/capsule-httpd.service (+ enable);
+  2. прошивка через оверлей — /data/overlay/upper/etc/init.d/S99capsule-httpd;
+  3. обычный /etc/init.d/S99capsule-httpd, если он на запись;
+  4. /data/overlay/etc/init.d/S99capsule-httpd.
+
+Init-скрипт понимает start|stop|restart|status и просто зовёт start.sh из
+каталога, где лежит сам. Если ни один каталог не пишется, autostart.sh честно
+скажет об этом и попросит вывод `ls -ld /etc/init.d /data/overlay/upper/etc/init.d`.
+
 Про GitHub
 ----------
 В репозитории clod67/EblanX лежит всё, кроме самого бинаря: он там как

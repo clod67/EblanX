@@ -324,7 +324,7 @@ say "распаковано: $(wc -c <"$TMP/capsule-httpd") байт"
 if [ -n "$WANT_SHA" ]; then say "sha256 сошёлся"; fi
 chmod 755 "$TMP/capsule-httpd"
 
-for f in start.sh stop.sh status.sh; do
+for f in start.sh stop.sh status.sh autostart.sh; do
   fetch_text "$BASE/$f" "$TMP/$f" || die "не скачался $f"
   chmod 755 "$TMP/$f"
 done
@@ -352,7 +352,7 @@ if [ -x "$DEST/stop.sh" ]; then sh "$DEST/stop.sh" >/dev/null 2>&1 || true; fi
 
 rm -f "$DEST/capsule-httpd"
 mv "$TMP/capsule-httpd" "$DEST/capsule-httpd"
-for f in start.sh stop.sh status.sh; do mv "$TMP/$f" "$DEST/$f"; done
+for f in start.sh stop.sh status.sh autostart.sh; do mv "$TMP/$f" "$DEST/$f"; done
 for f in index.html style.css app.js files.html files.js led.html led.js; do mv "$TMP/www/$f" "$DEST/www/$f"; done
 rm -rf "$TMP"
 
@@ -361,7 +361,14 @@ if sh "$DEST/start.sh"; then
   [ -n "$IP" ] || IP="<IP капсулы>"
   say "статистика: http://$IP:8080"
   say "файлы:      http://$IP:8080/files.html"
+  say "кольцо:     http://$IP:8080/led.html"
   say "токен:      $T"
+  # Автозапуск при загрузке: сам найдёт init.d / оверлей / systemd.
+  if sh "$DEST/autostart.sh" install; then
+    :
+  else
+    say "автозапуск не прописался — попробуй вручную: sh $DEST/autostart.sh status"
+  fi
 else
   say "файлы на месте, но сервер не запустился — смотри $DEST/capsule-httpd.log"
   exit 1
