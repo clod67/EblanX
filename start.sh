@@ -6,7 +6,9 @@ BIN="$BASE/capsule-httpd"
 PID="$BASE/capsule-httpd.pid"
 LOG="$BASE/capsule-httpd.log"
 
-if [ ! -x "$BIN" ]; then echo "нет $BIN"; exit 1; fi
+if [ ! -f "$BIN" ]; then echo "нет $BIN"; exit 1; fi
+[ -x "$BIN" ] || chmod 755 "$BIN" 2>/dev/null
+if [ ! -x "$BIN" ]; then echo "$BIN не исполняемый — chmod 755 не помог"; exit 1; fi
 mkdir -p "$BASE/www"
 
 # Отвечает ли порт на самом деле (pid-файл врёт после перезагрузки и смены pid).
