@@ -90,6 +90,7 @@ static void led_ch(int ch,int v){
    /dev/led_multi_ctrl нет или ioctl не принят. */
 static int g_apply_ret=0;    /* код возврата последнего ioctl */
 static int g_apply_cmd=0;    /* какой командой сработало (0x40147a01 / 0x40087a01) */
+static int g_via=0;          /* 0 auto, 1 только узел, 2 только sysfs */
 static int g_apply_ok=0;
 static void led_apply_try(void);
 static int num_into(char *p,int v){
@@ -116,12 +117,12 @@ static int led_sysfs_probe(void){
  g_ledn=39;
  return 0;
 }
-static int led_sysfs_apply(void){
+static int led_sysfs_apply(int force){
  if(!g_led_sysfs)return -1;
  int wrote=0;
  for(int ch=0;ch<g_ledn&&ch<LED_MAXCH;ch++){
   int v=(int)*(u32*)(g_led+(u32)ch*LED_REC+8);
-  if(ch&&v==(int)g_prev[ch])continue;
+  if(!force&&ch&&v==(int)g_prev[ch])continue;
   char p[80];
   sysfs_path(p,ch);
   s64 fd=sc6(56,(s64)-100,(s64)p,1|0x20000,0,0,0); /* O_WRONLY|O_NOFOLLOW */
@@ -136,11 +137,48 @@ static int led_sysfs_apply(void){
  }
  return wrote?0:-1;
 }
+static int led_sysfs_read(int ch){
+ char p[80];
+ sysfs_path(p,ch);
+ s64 fd=sc6(56,(s64)-100,(s64)p,0x20000,0,0,0);
+ if(fd<0)return -1;
+ char b[10];
+ s64 r=sc3(63,fd,(s64)b,9);
+ sc1(57,fd);
+ if(r<=0)return -1;
+ int v=-1;
+ for(int i=0;i<(int)r;i++){
+  if(b[i]>='0'&&b[i]<='9')v=(v<0?0:v)*10+(b[i]-'0');
+  else if(v>=0)break;
+ }
+ return v;
+}
 static void led_build(void);
-static void led_commit(void){
+/* Отправили кадр узлом, а sysfs показывает нули — значит ioctl проглотили
+   вхолостую (так бывает: драйвер отвечает 0 и ничего не делает). Тогда дальше
+   работаем файлами /sys/class/leds, там видно и результат. */
+static void led_commit(int force){
  led_build();
- if(g_ledfd>=0)led_apply_try();
- else led_sysfs_apply();
+ if(g_ledfd>=0&&g_via!=2){
+  led_apply_try();
+  if(g_via==0&&g_led_sysfs==0){
+   int probe_ch=-1;
+   for(int ch=0;ch<g_ledn&&ch<LED_MAXCH;ch++){
+    int v=(int)*(u32*)(g_led+(u32)ch*LED_REC+8);
+    if(v>0){probe_ch=ch;break;}
+   }
+   if(probe_ch>=0&&led_sysfs_probe()==0){
+    g_led_sysfs=1;
+    int got=led_sysfs_read(probe_ch);
+    if(got>=0&&got==0){
+     g_via=2;                       /* узел пустой — переключаемся на sysfs */
+     led_sysfs_apply(1);
+    }
+   }
+  }
+  return;
+ }
+ led_sysfs_apply(force);
 }
 
 static int led_open(void){
@@ -223,7 +261,7 @@ static int led_step_ms(void){
 }
 static void led_push(void){
  if(led_open()!=0&&!g_led_sysfs)return;
- led_commit();
+ led_commit(1);
  g_next=now_ms()+led_step_ms();
 }
 static void led_tick(void){
@@ -233,12 +271,12 @@ static void led_tick(void){
  if(t<g_next)return;
  if(led_animating()){
   g_phase=(g_phase+(g_speed/10)+1)%600000;
-  led_commit();
+  led_commit(0);
   g_next=t+led_step_ms();
  }else{
   /* Держим кадр: Маруся перерисовывает кольцо в простое, иначе наши цвета
      гаснут через мгновение после запроса. */
-  led_commit();
+  led_commit(1);
   g_next=t+400;
  }
 }
@@ -905,7 +943,8 @@ static void led_state_json(void){
  led_open(); /* заодно заполняет available/via/leds и держит канал открытым */
  jl=0;
  jput("{\"available\":");jput((g_ledfd>=0||g_led_sysfs)?"true":"false");
- jput(",\"via\":");jput(g_ledfd>=0?"\"dev\"":(g_led_sysfs?"\"sysfs\"":"null"));
+ jput(",\"force\":");ju((u64)g_via);
+ jput(",\"via\":");jput((g_via!=2&&g_ledfd>=0)?"\"dev\"":(g_led_sysfs?"\"sysfs\"":"null"));
  jput(",\"leds\":");ju(g_ledfd>=0?(u64)g_ledn:0);
  jput(",\"dev_errno\":");js64(g_led_err);
  jput(",\"mode\":");ju((u64)g_mode);
@@ -935,6 +974,22 @@ static void led_post(s64 c,const char *q,int head){
   return;
  }
  char mb[16];
+ char vb2[10];
+ if(param(q,"path",vb2,sizeof(vb2))>=0){
+  if(eq(vb2,"dev"))g_via=1;
+  else if(eq(vb2,"sysfs"))g_via=2;
+  else if(eq(vb2,"auto"))g_via=0;
+  else {jerr(c,400,"Bad Request","path: auto|dev|sysfs",head);return;}
+  if(g_via==2){
+   if(led_sysfs_probe()!=0){
+    jerr(c,503,"Service Unavailable","/sys/class/leds/led1/brightness не открывается на запись",head);
+    return;
+   }
+   g_led_sysfs=1;
+   led_build();
+   led_sysfs_apply(1);
+  }
+ }
  int r=0,g=0,b=0,p=0;
  int has_r=pnum(q,"r",&r,0,255);
  int has_g=pnum(q,"g",&g,0,255);

@@ -62,7 +62,7 @@
     el('state').textContent = 'режим: ' + (NAMES[state.mode] || state.mode) +
       ' · цвет ' + hex(state.r, state.g, state.b) +
       ' · яркость ' + state.bright + '% · скорость ' + state.speed +
-      ' · ' + io;
+      ' · ' + io + (state.force === undefined ? '' : ' · путь ' + ['авто', '/dev', '/sys'][state.force]);
     el('bright').value = state.bright;
     el('bright-v').textContent = state.bright;
     el('speed').value = state.speed;
@@ -86,6 +86,7 @@
       state.bright = data.bright; state.speed = data.speed;
       state.pixels = data.pixels || state.pixels;
       state.applyInfo = data.apply || state.applyInfo;
+      if (data.force !== undefined) state.force = data.force;
       state.top = data.top || state.top;
     }
     paint();
@@ -134,6 +135,10 @@
   };
   el('token').onkeydown = function (e) { if (e.key === 'Enter') el('save-token').click(); };
   el('lock').onclick = function () { needToken(); };
+
+  Array.prototype.forEach.call(document.querySelectorAll('.path'), function (b) {
+    b.onclick = function () { send('path=' + b.dataset.path); };
+  });
 
   Array.prototype.forEach.call(document.querySelectorAll('.mode'), function (b) {
     b.onclick = function () {
