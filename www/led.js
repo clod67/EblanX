@@ -102,8 +102,17 @@
   function refresh() {
     return api('', {})
       .then(function (d) {
-        if (d.available === false) err('на этой капсуле /dev/led_multi_ctrl не открылся — кольцо недоступно');
         apply(d);
+        if (d.available === false) {
+          var p = d.probe || {};
+          err('кольцо недоступно: ' + (d.via === null ? 'узел' : d.via) +
+            ' errno ' + d.dev_errno +
+            '; в /dev: ' + (p.devs || []).join(',') +
+            '; /sys/class/leds: ' + (p.sysfs || []).slice(0, 8).join(',') +
+            (p.sysfs && p.sysfs.length ? '…' : ''));
+        } else {
+          err('');
+        }
       })
       .catch(function (e) { err('не прочиталось: ' + e.message); });
   }

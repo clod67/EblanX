@@ -56,6 +56,9 @@ static void sleep_ms(s64 ms){
 
 static int g_ledfd=-1;
 static int g_ledn=0;
+static int g_led_err=0;      /* errno от последней попытки открыть узел */
+static int g_led_sysfs=0;    /* 1 = работаем через /sys/class/leds */
+static unsigned char g_prev[LED_MAXCH];
 static unsigned char g_led[LED_MAXCH*LED_REC];
 static int g_mode=0;   /* 0 off, 1 solid, 2 rainbow, 3 breathe, 4 chase, 5 manual */
 static int g_r=40,g_g=200,g_b=140;
@@ -83,14 +86,73 @@ static void led_ch(int ch,int v){
  *(u32*)e=1;
  *(u32*)(e+8)=(u32)v;
 }
+/* Резервный путь: /sys/class/leds/ledN/brightness — на ревизиях, где
+   /dev/led_multi_ctrl нет или ioctl не принят. */
+static void led_build(void);
+static int led_apply(void);
+static int num_into(char *p,int v){
+ char t[8];int j=0,i=0;
+ if(v<=0){p[0]='0';return 1;}
+ while(v){t[j++]=(char)('0'+v%10);v/=10;}
+ while(j)p[i++]=t[--j];
+ return i;
+}
+static void sysfs_path(char *out,int ch){
+ const char *pre="/sys/class/leds/led";
+ int k=0,j=0;
+ while(pre[k]){out[k]=pre[k];k++;}
+ k+=num_into(out+k,ch+1);
+ while("/brightness"[j]){out[k++]="/brightness"[j++];}
+ out[k]=0;
+}
+static int led_sysfs_probe(void){
+ char p[80];
+ sysfs_path(p,0);
+ s64 fd=sc6(56,(s64)-100,(s64)p,1,0,0,0); /* O_WRONLY */
+ if(fd<0)return -1;
+ sc1(57,fd);
+ g_ledn=39;
+ return 0;
+}
+static int led_sysfs_apply(void){
+ if(!g_led_sysfs)return -1;
+ int wrote=0;
+ for(int ch=0;ch<g_ledn&&ch<LED_MAXCH;ch++){
+  int v=(int)*(u32*)(g_led+(u32)ch*LED_REC+8);
+  if(ch&&v==(int)g_prev[ch])continue;
+  char p[80];
+  sysfs_path(p,ch);
+  s64 fd=sc6(56,(s64)-100,(s64)p,1|0x20000,0,0,0); /* O_WRONLY|O_NOFOLLOW */
+  if(fd>=0){
+   char b[4];
+   int n=num_into(b,v);
+   sc3(64,fd,(s64)b,n);
+   sc1(57,fd);
+   wrote=1;
+  }
+  g_prev[ch]=(unsigned char)v;
+ }
+ return wrote?0:-1;
+}
+static void led_commit(void){
+ led_build();
+ if(g_ledfd>=0)led_apply();
+ else led_sysfs_apply();
+}
+
 static int led_open(void){
  if(g_ledfd>=0)return 0;
  s64 f=sc6(56,(s64)-100,(s64)LED_DEV,2,0,0,0); /* O_RDWR */
- if(f<0)return -1;
+ if(f<0){
+  g_led_err=(int)f;
+  if(led_sysfs_probe()==0)g_led_sysfs=1;
+  return -1;
+ }
  g_ledfd=(int)f;
  int n=0;
  if(sc3(29,f,(s64)LED_GETN,(s64)&n)>=0&&n>0&&n<=LED_MAXCH)g_ledn=n;
  if(g_ledn<=0)g_ledn=39;
+ g_led_err=0;
  led_reset();
  return 0;
 }
@@ -149,19 +211,17 @@ static int led_step_ms(void){
  return step;
 }
 static void led_push(void){
- if(led_open()!=0)return;
- led_build();
- led_apply();
+ if(led_open()!=0&&!g_led_sysfs)return;
+ led_commit();
  g_next=now_ms()+led_step_ms();
 }
 static void led_tick(void){
- if(g_ledfd<0)return;
+ if(g_ledfd<0&&!g_led_sysfs)return;
  if(!led_animating())return;
  s64 t=now_ms();
  if(t<g_next)return;
  g_phase=(g_phase+(g_speed/10)+1)%600000;
- led_build();
- led_apply();
+ led_commit();
  g_next=t+led_step_ms();
 }
 
@@ -770,10 +830,41 @@ static int pnum(const char *q,const char *name,int *out,int lo,int hi){
  *out=v;
  return 1;
 }
+/* Диагностика: что вообще есть на устройстве. */
+static void jdir(const char *path,const char *prefix,int max){
+ s64 fd=sc6(56,(s64)-100,(s64)path,0x20000,0,0,0);
+ if(fd<0)fd=sc6(56,(s64)-100,(s64)path,0,0,0,0);
+ jchr('[');
+ if(fd>=0){
+  char db[4096];
+  int cnt=0;
+  s64 r=sc3(61,fd,(s64)db,sizeof(db));
+  while(r>0&&cnt<max){
+   for(s64 off=0;off<r&&cnt<max;){
+    unsigned char *e=(unsigned char*)(db+off);
+    unsigned short reclen=(unsigned short)(e[16]|(e[17]<<8));
+    char *nm=(char*)(e+19);
+    if(reclen==0)break;
+    off+=reclen;
+    if(eq(nm,".")||eq(nm,".."))continue;
+    if(*prefix&&!starts(nm,prefix))continue;
+    if(cnt)jchr(',');
+    jq(nm);
+    cnt++;
+   }
+   r=sc3(61,fd,(s64)db,sizeof(db));
+  }
+  sc1(57,fd);
+ }
+ jchr(']');
+}
 static void led_state_json(void){
+ led_open(); /* заодно заполняет available/via/leds и держит канал открытым */
  jl=0;
- jput("{\"available\":");jput(led_open()==0?"true":"false");
+ jput("{\"available\":");jput((g_ledfd>=0||g_led_sysfs)?"true":"false");
+ jput(",\"via\":");jput(g_ledfd>=0?"\"dev\"":(g_led_sysfs?"\"sysfs\"":"null"));
  jput(",\"leds\":");ju(g_ledfd>=0?(u64)g_ledn:0);
+ jput(",\"dev_errno\":");js64(g_led_err);
  jput(",\"mode\":");ju((u64)g_mode);
  jput(",\"r\":");ju((u64)g_r);jput(",\"g\":");ju((u64)g_g);jput(",\"b\":");ju((u64)g_b);
  jput(",\"bright\":");ju((u64)g_bright);
@@ -784,11 +875,16 @@ static void led_state_json(void){
   if(u)jchr(',');
   jchr('[');ju((u64)g_man[u][0]);jchr(',');ju((u64)g_man[u][1]);jchr(',');ju((u64)g_man[u][2]);jchr(']');
  }
- jput("]}");
+ jput("],\"probe\":{");
+ jput("\"dev\":\"");jput(LED_DEV);jput("\",\"devs\":");jdir("/dev","led",8);
+ jput(",\"sysfs\":");jdir("/sys/class/leds","",40);
+ jput("}}");
 }
 static void led_post(s64 c,const char *q,int head){
- if(led_open()!=0){
-  jerr(c,503,"Service Unavailable","нет /dev/led_multi_ctrl: кольцо на этой капсуле недоступно",head);
+ if(led_open()!=0&&!g_led_sysfs){
+  jl=0;jput("{\"error\":\"");jput("кольцо недоступно: /dev/led_multi_ctrl errno ");js64(g_led_err);
+  jput(" и /sys/class/leds/led1/brightness не открылся\"}");jbuf[jl]=0;
+  send_json_body(c,503,"Service Unavailable",(u64)jl,head);
   return;
  }
  char mb[16];

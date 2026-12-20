@@ -43,6 +43,7 @@ if [ -s "$TOK" ]; then
   echo "токен:   ${#T} символов"
   if command -v wget >/dev/null 2>&1; then
     echo "файлы:   $(wget -q -O - "http://127.0.0.1:8080/api/fs?path=/&t=$T" 2>/dev/null | head -c 160)"
+    echo "кольцо:  $(wget -q -O - "http://127.0.0.1:8080/api/led?t=$T" 2>/dev/null | head -c 260)"
   fi
 else
   echo "токен:   нет $TOK"
