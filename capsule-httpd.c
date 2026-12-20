@@ -88,8 +88,10 @@ static void led_ch(int ch,int v){
 }
 /* Резервный путь: /sys/class/leds/ledN/brightness — на ревизиях, где
    /dev/led_multi_ctrl нет или ioctl не принят. */
-static void led_build(void);
-static int led_apply(void);
+static int g_apply_ret=0;    /* код возврата последнего ioctl */
+static int g_apply_cmd=0;    /* какой командой сработало (0x40147a01 / 0x40087a01) */
+static int g_apply_ok=0;
+static void led_apply_try(void);
 static int num_into(char *p,int v){
  char t[8];int j=0,i=0;
  if(v<=0){p[0]='0';return 1;}
@@ -134,9 +136,10 @@ static int led_sysfs_apply(void){
  }
  return wrote?0:-1;
 }
+static void led_build(void);
 static void led_commit(void){
  led_build();
- if(g_ledfd>=0)led_apply();
+ if(g_ledfd>=0)led_apply_try();
  else led_sysfs_apply();
 }
 
@@ -158,9 +161,17 @@ static int led_open(void){
 }
 static int led_apply(void){
  if(g_ledfd<0)return -1;
- if(sc3(29,g_ledfd,(s64)LED_SET20,(s64)g_led)>=0)return 0;
- if(sc3(29,g_ledfd,(s64)LED_SETP,(s64)g_led)>=0)return 0;
+ s64 r=sc3(29,g_ledfd,(s64)LED_SET20,(s64)g_led);
+ if(r>=0){g_apply_ret=0;g_apply_cmd=(int)LED_SET20;g_apply_ok=1;return 0;}
+ g_apply_ret=(int)r;g_apply_cmd=(int)LED_SET20;g_apply_ok=0;
+ r=sc3(29,g_ledfd,(s64)LED_SETP,(s64)g_led);
+ if(r>=0){g_apply_ret=0;g_apply_cmd=(int)LED_SETP;g_apply_ok=1;return 0;}
+ g_apply_ret=(int)r;
  return -1;
+}
+static void led_apply_try(void){
+ if(led_apply()==0){g_apply_ok=1;return;}
+ g_apply_ok=0;
 }
 /* Пиксель для экрана: 0 — это 12 часов, по часовой стрелке. На железе 12 часов —
    это третий пиксель, поэтому сдвигаем на 3. */
@@ -217,12 +228,19 @@ static void led_push(void){
 }
 static void led_tick(void){
  if(g_ledfd<0&&!g_led_sysfs)return;
- if(!led_animating())return;
+ if(g_mode==0)return;
  s64 t=now_ms();
  if(t<g_next)return;
- g_phase=(g_phase+(g_speed/10)+1)%600000;
- led_commit();
- g_next=t+led_step_ms();
+ if(led_animating()){
+  g_phase=(g_phase+(g_speed/10)+1)%600000;
+  led_commit();
+  g_next=t+led_step_ms();
+ }else{
+  /* Держим кадр: Маруся перерисовывает кольцо в простое, иначе наши цвета
+     гаснут через мгновение после запроса. */
+  led_commit();
+  g_next=t+400;
+ }
 }
 
 /* Готовность сокетов через ppoll(2): сервер не должен блокироваться на соединении,
@@ -830,6 +848,31 @@ static int pnum(const char *q,const char *name,int *out,int lo,int hi){
  *out=v;
  return 1;
 }
+/* Чтение обратно из /sys/class/leds: видно, приняло ли железо наши значения. */
+static void jreadback(int max){
+ jchr('[');
+ for(int i=0;i<max&&i<LED_MAXCH;i++){
+  char p[80];
+  sysfs_path(p,i);
+  s64 fd=sc6(56,(s64)-100,(s64)p,0x20000,0,0,0);
+  int v=-1;
+  if(fd>=0){
+   char b[10];
+   s64 r=sc3(63,fd,(s64)b,9);
+   if(r>0){
+    b[r]=0;
+    for(int j=0;j<(int)r;j++){
+     if(b[j]>='0'&&b[j]<='9')v=(v<0?0:v)*10+(b[j]-'0');
+     else if(v>=0)break;
+    }
+   }
+   sc1(57,fd);
+  }
+  if(i)jchr(',');
+  js64(v);
+ }
+ jchr(']');
+}
 /* Диагностика: что вообще есть на устройстве. */
 static void jdir(const char *path,const char *prefix,int max){
  s64 fd=sc6(56,(s64)-100,(s64)path,0x20000,0,0,0);
@@ -878,7 +921,11 @@ static void led_state_json(void){
  jput("],\"probe\":{");
  jput("\"dev\":\"");jput(LED_DEV);jput("\",\"devs\":");jdir("/dev","led",8);
  jput(",\"sysfs\":");jdir("/sys/class/leds","",40);
- jput("}}");
+ jput("},\"apply\":{\"cmd\":");ju((u64)(u32)g_apply_cmd);
+ jput(",\"ret\":");js64(g_apply_ret);
+ jput(",\"ok\":");jput(g_apply_ok?"true":"false");
+ jput("},\"readback\":");jreadback(39);
+ jput("}");
 }
 static void led_post(s64 c,const char *q,int head){
  if(led_open()!=0&&!g_led_sysfs){

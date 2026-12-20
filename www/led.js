@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'capsule_token';
-  var state = { token: '', mode: 0, r: 40, g: 200, b: 140, bright: 70, speed: 50, pixels: [], top: [0, 0, 0] };
+  var state = { token: '', mode: 0, r: 40, g: 200, b: 140, bright: 70, speed: 50, pixels: [], top: [0, 0, 0], applyInfo: null };
   var NAMES = ['погашено', 'заливка', 'переливание', 'дыхание', 'бегущая точка', 'по сегментам'];
 
   function el(id) { return document.getElementById(id); }
@@ -57,9 +57,12 @@
   }
 
   function paint() {
+    var ap = state.applyInfo || {};
+    var io = state.mode === 0 ? 'выключено' : (ap.ok === undefined ? 'ioctl: ?' : (ap.ok ? 'ioctl 0x' + (ap.cmd >>> 0).toString(16) : 'ioctl отбит: ' + ap.ret));
     el('state').textContent = 'режим: ' + (NAMES[state.mode] || state.mode) +
       ' · цвет ' + hex(state.r, state.g, state.b) +
-      ' · яркость ' + state.bright + '% · скорость ' + state.speed;
+      ' · яркость ' + state.bright + '% · скорость ' + state.speed +
+      ' · ' + io;
     el('bright').value = state.bright;
     el('bright-v').textContent = state.bright;
     el('speed').value = state.speed;
@@ -82,6 +85,7 @@
       state.r = data.r; state.g = data.g; state.b = data.b;
       state.bright = data.bright; state.speed = data.speed;
       state.pixels = data.pixels || state.pixels;
+      state.applyInfo = data.apply || state.applyInfo;
       state.top = data.top || state.top;
     }
     paint();
