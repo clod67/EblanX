@@ -35,6 +35,13 @@ static void sock_timeout(s64 c,s64 rsec,s64 ssec){
  sc6(208,c,1,21,(s64)tv,16,0); /* SO_SNDTIMEO */
 }
 
+/* Сон в миллисекундах: nanosleep(2) = syscall 101 (asm-generic). */
+static void sleep_ms(s64 ms){
+ s64 ts[2];
+ ts[0]=ms/1000;ts[1]=(ms%1000)*1000000;
+ sc6(101,(s64)ts,0,0,0,0,0);
+}
+
 /* Готовность сокетов через ppoll(2): сервер не должен блокироваться на соединении,
    в котором браузер ещё ничего не прислал (он открывает сокеты заранее). */
 struct pfd { int fd; short events; short revents; };
@@ -781,7 +788,15 @@ static int main(void){
  if(s<0){putsfd(2,"socket failed\n");return 1;}
  u32 one=1;
  sc6(208,s,1,2,(s64)&one,4,0);
- if(sc3(200,s,(s64)&a,sizeof(a))<0){putsfd(2,"bind failed: port 8080 is busy or unavailable\n");sc1(57,s);return 2;}
+ { /* Порт мог секунду назад держать прошлый экземпляр — пробуем ещё. */
+  int bound=-1;
+  for(int i=0;i<12;i++){
+   bound=sc3(200,s,(s64)&a,sizeof(a));
+   if(bound>=0)break;
+   sleep_ms(250);
+  }
+  if(bound<0){putsfd(2,"bind failed: port 8080 is busy or unavailable\n");sc1(57,s);return 2;}
+ }
  if(sc3(201,s,32,0)<0){putsfd(2,"listen failed\n");sc1(57,s);return 3;}
  putsfd(1,"capsule-httpd: http://0.0.0.0:8080  root=/data/capsule/www  stats=/api/stats  files=/files.html\n");
  putsfd(1,g_token[0]?"capsule-httpd: файловый API включён (токен из /data/capsule/auth.token)\n"
