@@ -154,7 +154,7 @@ table.net td:not(:first-child) { text-align: right; }
 .foot b { color: var(--fg); font-variant-numeric: tabular-nums; }
 code { color: #a8f0c8; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .95em; }
 
-/* --- EBLAN file manager --- */
+/* --- RIBA file manager --- */
 .brand { color: var(--ok); letter-spacing: .12em; }
 .lnk { color: var(--accent); text-decoration: none; font-size: 13px; }
 .lnk:hover { text-decoration: underline; }

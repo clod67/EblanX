@@ -1,4 +1,4 @@
-/* EBLAN file manager: /api/fs, /api/file, /api/rm, /api/mkdir.
+/* RIBA file manager: /api/fs, /api/file, /api/rm, /api/mkdir.
  * Токен из /data/capsule/auth.token, передаётся заголовком X-Capsule-Token. */
 (function () {
   'use strict';

@@ -13,17 +13,20 @@
 #   3. /data/overlay/etc/init.d/...
 #   4. /etc/rc.local                          (дописываем запуск)
 #   5. /data/local/userinit.sh                (android-подобные прошивки)
-#   6. /system/etc/init/eblan-httpd.rc        (android init, если /system на запись)
+#   6. /system/etc/init/riba-httpd.rc         (android init, если /system на запись)
 #   7. systemd                                (на всякий случай)
 
 BASE=$(cd "$(dirname "$0")" 2>/dev/null && pwd) || BASE=/data/capsule
 NAME=capsule-httpd
 SVC=S99capsule-httpd
 UNIT=capsule-httpd.service
-MARK="# eblan-autostart"
+MARK="# riba-autostart"
+# до переименования метка была такой — по ней снимаем старые следы
+MARK_OLD="# eblan-autostart"
 
 say() { echo "autostart: $*"; }
-writable() { ( : >"$1/.eblan-probe" ) 2>/dev/null && { rm -f "$1/.eblan-probe"; return 0; }; return 1; }
+writable() { ( : >"$1/.riba-probe" ) 2>/dev/null && { rm -f "$1/.riba-probe"; return 0; }; return 1; }
+has_mark() { grep -q -e "$MARK" -e "$MARK_OLD" "$1" 2>/dev/null; }
 
 initd_target() {
   for d in /data/overlay/upper/etc/init.d /etc/init.d /data/overlay/etc/init.d; do
@@ -52,7 +55,7 @@ unit_file() {
   cat <<EOF
 $MARK
 [Unit]
-Description=EBLAN capsule-httpd (stats, files, ring)
+Description=RIBA capsule-httpd (stats, files, ring)
 After=network.target
 
 [Service]
@@ -72,7 +75,7 @@ rc_line() { printf '%s\nsh %s/start.sh >/dev/null 2>&1 &\n' "$MARK" "$BASE"; }
 # Дописать запуск в существующий скрипт (rc.local / userinit.sh), один раз.
 append_hook() {
   f=$1
-  grep -q "$MARK" "$f" 2>/dev/null && return 0
+  has_mark "$f" && return 0
   rc_line >>"$f" 2>/dev/null || return 1
   return 0
 }
@@ -80,8 +83,8 @@ append_hook() {
 remove_hook() {
   f=$1
   [ -f "$f" ] || return 0
-  grep -q "$MARK" "$f" 2>/dev/null || return 0
-  grep -v "$MARK" "$f" | grep -v "sh $BASE/start.sh" >"$f.tmp" 2>/dev/null &&
+  has_mark "$f" || return 0
+  grep -v -e "$MARK" -e "$MARK_OLD" "$f" | grep -v "sh $BASE/start.sh" >"$f.tmp" 2>/dev/null &&
     mv "$f.tmp" "$f" 2>/dev/null && say "убрал запуск из $f"
   rm -f "$f.tmp" 2>/dev/null
   return 0
@@ -112,15 +115,15 @@ install_it() {
   for d in /system/etc/init /vendor/etc/init /oem/etc/init; do
     [ -d "$d" ] || continue
     writable "$d" || continue
-    cat >"$d/eblan-httpd.rc" <<EOF
+    cat >"$d/riba-httpd.rc" <<EOF
 $MARK
-service eblan-httpd /system/bin/sh $BASE/start.sh
+service riba-httpd /system/bin/sh $BASE/start.sh
     class late_start
     user root
     group root
     oneshot
 EOF
-    say "прописал android-init: $d/eblan-httpd.rc"
+    say "прописал android-init: $d/riba-httpd.rc"
     say "применится после перезагрузки"
     return 0
   done
@@ -147,8 +150,11 @@ remove_it() {
   for f in /etc/rc.local /data/local/userinit.sh /oem/rc.local; do
     remove_hook "$f"
   done
+  # riba-httpd.rc — новое имя, eblan-httpd.rc — как было до переименования
   for d in /system/etc/init /vendor/etc/init /oem/etc/init; do
-    [ -f "$d/eblan-httpd.rc" ] && rm -f "$d/eblan-httpd.rc" 2>/dev/null && say "убрал $d/eblan-httpd.rc"
+    for rc in riba-httpd.rc eblan-httpd.rc; do
+      [ -f "$d/$rc" ] && rm -f "$d/$rc" 2>/dev/null && say "убрал $d/$rc"
+    done
   done
   if [ -f "/etc/systemd/system/$UNIT" ]; then
     systemctl disable "$UNIT" 2>/dev/null || true
@@ -162,10 +168,12 @@ show_status() {
   say "каталог: $BASE"
   d=$(initd_target) && say "init.d на запись: $d"
   for f in /etc/rc.local /data/local/userinit.sh /oem/rc.local; do
-    [ -f "$f" ] && grep -q "$MARK" "$f" 2>/dev/null && say "запуск вписан в $f"
+    [ -f "$f" ] && has_mark "$f" && say "запуск вписан в $f"
   done
   for d in /system/etc/init /vendor/etc/init /oem/etc/init; do
-    [ -f "$d/eblan-httpd.rc" ] && say "стоит android-init $d/eblan-httpd.rc"
+    for rc in riba-httpd.rc eblan-httpd.rc; do
+      [ -f "$d/$rc" ] && say "стоит android-init $d/$rc"
+    done
   done
   for d in /data/overlay/upper/etc/init.d /etc/init.d /data/overlay/etc/init.d; do
     [ -f "$d/$SVC" ] && say "стоит init-скрипт $d/$SVC"

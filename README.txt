@@ -9,7 +9,7 @@ capsule-httpd     готовый бинарь AArch64, получается ./bu
 capsule-httpd.b64 тот же бинарь в base64 — лежит в git, его качает установщик
 capsule-httpd.c   исходник: статика + /api/stats
 www/              дашборд: index.html + style.css + app.js (без CDN, работает офлайн)
-www/files.html    файловый менеджер EBLAN: вся ФС от /, скачать, править, права, удалить, загрузить
+www/files.html    файловый менеджер RIBA: вся ФС от /, скачать, править, права, удалить, загрузить
 auth.token        токен файлового API (создаёт install.sh, права 600)
 install.sh        установка на капсулу одной строкой (качает всё с GitHub)
 build.sh          кросс-сборка (aarch64-linux-gnu-gcc или zig cc)
@@ -134,7 +134,7 @@ install.sh в конце сам вызывает autostart.sh install; отде�
   2. дописать запуск в /etc/rc.local;
   3. дописать в /data/local/userinit.sh (android-подобные прошивки);
   4. дописать в /oem/rc.local;
-  5. android init — /system/etc/init/eblan-httpd.rc (или /vendor, /oem);
+  5. android init — /system/etc/init/riba-httpd.rc (или /vendor, /oem);
   6. systemd — /etc/systemd/system/capsule-httpd.service (+ enable), если он есть.
 
 Init-скрипт понимает start|stop|restart|status и зовёт start.sh из каталога, где
