@@ -32,6 +32,47 @@
   <div id="banner" class="banner" hidden></div>
 
   <section class="card">
+    <h2>цвет</h2>
+    <div class="picker">
+      <div id="preview" class="preview" title="текущий цвет">
+        <span id="hex">#28c88c</span>
+      </div>
+      <div class="sliders">
+        <label class="rng">оттенок
+          <input id="hue" type="range" min="0" max="359" step="1" value="160" class="huebar">
+        </label>
+        <label class="rng">насыщенность <b id="sat-v">70</b>%
+          <input id="sat" type="range" min="0" max="100" step="1" value="70" class="satbar">
+        </label>
+      </div>
+    </div>
+
+    <div class="swatches" id="swatches"></div>
+
+    <p class="muted">недавние</p>
+    <div class="swatches" id="recent"></div>
+
+    <div class="row">
+      <label class="mini">системная пипетка <input id="color" type="color" value="#28c88c"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>кольцо</h2>
+    <label class="rng">яркость <b id="bright-v">70</b>%
+      <input id="bright" type="range" min="5" max="100" step="5" value="70">
+    </label>
+    <label class="rng">скорость <b id="speed-v">50</b>
+      <input id="speed" type="range" min="1" max="100" step="1" value="50">
+    </label>
+    <div class="row">
+      <button id="apply">залить цветом</button>
+      <button id="top" class="ghost" title="Верхний индикатор над кольцом">в верхний индикатор</button>
+    </div>
+    <p class="muted" id="state">—</p>
+  </section>
+
+  <section class="card">
     <h2>режим</h2>
     <div class="modes">
       <button class="mode" data-mode="solid">заливка</button>
@@ -46,35 +87,16 @@
       <button class="ghost path" data-path="dev">только /dev</button>
       <button class="ghost path" data-path="sysfs">только /sys</button>
     </div>
-    <p class="muted" id="state">—</p>
   </section>
 
   <section class="card">
-    <h2>цвет</h2>
-    <div class="row">
-      <input id="color" type="color" value="#28c88c">
-      <div class="swatches" id="swatches"></div>
-    </div>
-    <label class="rng">яркость <b id="bright-v">70</b>%
-      <input id="bright" type="range" min="5" max="100" step="5" value="70">
-    </label>
-    <label class="rng">скорость <b id="speed-v">50</b>
-      <input id="speed" type="range" min="1" max="100" step="1" value="50">
-    </label>
-    <div class="row">
-      <button id="apply">применить цвет</button>
-      <button id="top" class="ghost" title="Верхний индикатор над кольцом">в верхний индикатор</button>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>сегменты кольца</h2>
-    <p class="muted">Клик по сегменту красит его текущим цветом (режим «по сегментам»). 0 — сверху, дальше по часовой стрелке.</p>
+    <h2>сегменты</h2>
+    <p class="muted">Клик по сегменту красит его выбранным цветом (режим «по сегментам»). 0 — сверху, дальше по часовой стрелке.</p>
     <div class="ring" id="ring"></div>
     <div class="row"><button id="clear-ring" class="ghost">очистить сегменты</button></div>
   </section>
 
-  <p class="warn">Кольцом владеет Маруся: если колонка говорит, анимация штатная может перебить наши цвета. Кнопка «погасить» возвращает кольцо в ноль.</p>
+  <p class="warn">Кольцом владеет Маруся: пока колонка говорит, её анимация перебьёт наши цвета. «Погасить» возвращает кольцо в ноль.</p>
 </div>
 
 <script src="led.js"></script>
